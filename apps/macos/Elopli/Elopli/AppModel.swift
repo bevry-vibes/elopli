@@ -22,7 +22,7 @@ struct LinkGroup: Identifiable, Codable, Equatable {
 }
 
 struct LightDevice: Identifiable, Equatable {
-	let name: String
+	var name: String
 	let host: String
 	let port: UInt16
 	var state: FfiLightState?
@@ -31,6 +31,20 @@ struct LightDevice: Identifiable, Equatable {
 	var error: String?
 
 	var id: String { name }
+
+	/// The light's own display name is authoritative. Fall back to the
+	/// registry key until the first snapshot arrives.
+	var title: String {
+		let display = info?.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard let display, !display.isEmpty else { return name }
+		return display
+	}
+
+	var subtitle: String {
+		let product = info?.product.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard let product, !product.isEmpty else { return host }
+		return product
+	}
 }
 
 @MainActor
@@ -140,18 +154,49 @@ final class AppModel: ObservableObject {
 	func reloadDevices() {
 		guard let config else { return }
 		do {
+			let entries = try config.devices()
 			var existing: [String: LightDevice] = [:]
 			for device in devices {
 				existing[device.name] = device
 			}
-			devices = try config.devices().map { device in
+			var byEndpoint: [String: LightDevice] = [:]
+			for device in devices {
+				byEndpoint[Self.endpoint(host: device.host, port: device.port)] = device
+			}
+			var renamed: [(from: String, to: String)] = []
+			var rebuilt: [LightDevice] = []
+			for device in entries {
+				let endpoint = Self.endpoint(host: device.host, port: device.port)
 				if let current = existing[device.name],
 					current.host == device.host,
 					current.port == device.port
 				{
-					return current
+					byEndpoint.removeValue(forKey: endpoint)
+					rebuilt.append(current)
+					continue
 				}
-				return LightDevice(name: device.name, host: device.host, port: device.port)
+				if let current = byEndpoint.removeValue(forKey: endpoint) {
+					if current.name != device.name {
+						renamed.append((current.name, device.name))
+						migrateTracking(from: current.name, to: device.name)
+					}
+					var migrated = current
+					migrated.name = device.name
+					rebuilt.append(migrated)
+					continue
+				}
+				rebuilt.append(
+					LightDevice(name: device.name, host: device.host, port: device.port)
+				)
+			}
+			devices = rebuilt
+			var linksChanged = false
+			for (from, to) in renamed {
+				linksChanged = renameLinkGroups(from: from, to: to) || linksChanged
+			}
+			if linksChanged {
+				normalizeLinkGroups()
+				saveLinkGroups()
 			}
 			let names = Set(devices.map(\.name))
 			deviceRevisions = deviceRevisions.filter { names.contains($0.key) }
@@ -159,6 +204,10 @@ final class AppModel: ObservableObject {
 		} catch {
 			errorMessage = Self.describe(error)
 		}
+	}
+
+	private nonisolated static func endpoint(host: String, port: UInt16) -> String {
+		"\(host.lowercased()):\(port)"
 	}
 
 	func refresh() async {
@@ -217,6 +266,115 @@ final class AppModel: ObservableObject {
 				}
 			}
 		}
+		adoptDisplayNames()
+	}
+
+	/// Make the light's own display name the registry key. The registry name is
+	/// an internal identity for link groups and targeting; the user-visible name
+	/// is the one stored on the light. A rename from any interface therefore
+	/// reaches the macOS app on its next refresh.
+	private func adoptDisplayNames() {
+		let renames = pendingDisplayRenames()
+		guard !renames.isEmpty, let config else { return }
+		var applied: [(from: String, to: String)] = []
+		do {
+			for (from, to) in renames {
+				if try config.rename(from: from, to: to) {
+					applied.append((from, to))
+				}
+			}
+			guard !applied.isEmpty else { return }
+			try config.save()
+		} catch {
+			errorMessage = Self.describe(error)
+			try? config.reload()
+			reloadDevices()
+			return
+		}
+		var linksChanged = false
+		for (from, to) in applied {
+			migrateName(from: from, to: to)
+			linksChanged = renameLinkGroups(from: from, to: to) || linksChanged
+		}
+		if linksChanged {
+			normalizeLinkGroups()
+			saveLinkGroups()
+		}
+	}
+
+	/// The display names that should replace the registry keys. Duplicate remote
+	/// names are allowed by the device; adopt the first and keep the existing
+	/// registry key for later duplicates so the registry stays unique.
+	private func pendingDisplayRenames() -> [(from: String, to: String)] {
+		var adopted = Set<String>()
+		var renames: [(from: String, to: String)] = []
+		for device in devices {
+			let display = device.info?.displayName.trimmingCharacters(
+				in: .whitespacesAndNewlines
+			)
+			guard let display, !display.isEmpty, device.name != display else {
+				continue
+			}
+			let taken = devices.contains {
+				$0.name != device.name
+					&& $0.name.caseInsensitiveCompare(display) == .orderedSame
+			}
+			guard !taken else { continue }
+			guard adopted.insert(display.lowercased()).inserted else { continue }
+			renames.append((device.name, display))
+		}
+		return renames
+	}
+
+	/// Update in-memory state and persisted link groups after a registry rename.
+	private func renameLocal(from: String, to: String) {
+		guard let config else { return }
+		let name = to.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !name.isEmpty else { return }
+		do {
+			guard try config.rename(from: from, to: name) else { return }
+			try config.save()
+		} catch {
+			errorMessage = "renamed on the light, but could not update \(configPath): \(Self.describe(error))"
+			try? config.reload()
+			return
+		}
+		migrateName(from: from, to: name)
+		if renameLinkGroups(from: from, to: name) {
+			normalizeLinkGroups()
+			saveLinkGroups()
+		}
+	}
+
+	private func migrateName(from: String, to: String) {
+		for index in devices.indices where devices[index].name == from {
+			devices[index].name = to
+		}
+		migrateTracking(from: from, to: to)
+	}
+
+	private func migrateTracking(from: String, to: String) {
+		if let revision = deviceRevisions.removeValue(forKey: from) {
+			deviceRevisions[to] = revision
+		}
+		if pulsingDevices.remove(from) != nil {
+			pulsingDevices.insert(to)
+		}
+		liveBrightness.removeValue(forKey: from)
+		liveWarmth.removeValue(forKey: from)
+	}
+
+	@discardableResult
+	private func renameLinkGroups(from: String, to: String) -> Bool {
+		var changed = false
+		for index in linkGroups.indices {
+			for nameIndex in linkGroups[index].deviceNames.indices
+			where linkGroups[index].deviceNames[nameIndex] == from {
+				linkGroups[index].deviceNames[nameIndex] = to
+				changed = true
+			}
+		}
+		return changed
 	}
 
 	private func hasPendingSlider(_ name: String) -> Bool {
@@ -403,11 +561,22 @@ final class AppModel: ObservableObject {
 	}
 
 	func rename(_ device: LightDevice, to name: String) async {
+		let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+		if devices.contains(where: {
+			$0.name != device.name
+				&& $0.name.caseInsensitiveCompare(trimmed) == .orderedSame
+		}) {
+			setError(device, message: "a light named \(trimmed) already exists")
+			return
+		}
 		do {
 			touch([device.name])
 			let client = try Self.client(for: device)
-			_ = try await Task.detached { try client.rename(name: name) }.value
+			let displayName = try await Task.detached {
+				try client.rename(name: name)
+			}.value
 			touch([device.name])
+			renameLocal(from: device.name, to: displayName)
 			await refresh()
 		} catch {
 			setError(device, error)
@@ -630,7 +799,25 @@ final class AppModel: ObservableObject {
 		return false
 	}
 
-	func addDiscovered(_ device: FfiDiscoveredDevice) {
+	/// Prefer a light's display name, but keep the mDNS instance when another
+	/// registry entry already uses that name so a second light cannot overwrite it.
+	nonisolated static func discoveredName(
+		knownNames: [String],
+		instance: String,
+		displayName: String?
+	) -> String {
+		guard let displayName else { return instance }
+		let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !name.isEmpty else { return instance }
+		if knownNames.contains(where: {
+			$0.caseInsensitiveCompare(name) == .orderedSame
+		}) {
+			return instance
+		}
+		return name
+	}
+
+	func addDiscovered(_ device: FfiDiscoveredDevice) async {
 		guard let config else { return }
 		guard let address = device.address else {
 			errorMessage = "\(device.name) did not advertise an IPv4 address. Use a network with IPv4 mDNS."
@@ -639,11 +826,32 @@ final class AppModel: ObservableObject {
 		guard !devices.contains(where: { Self.matches($0, device) }) else {
 			return
 		}
+		let displayName: String? = await Task.detached { () -> String? in
+			guard
+				let client = try? FfiClient(
+					host: address,
+					port: device.port,
+					timeoutSeconds: 3.0,
+					retries: 2,
+					transport: "auto"
+				),
+				let info = try? client.info()
+			else {
+				return nil
+			}
+			let name = info.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+			return name.isEmpty ? nil : name
+		}.value
+		let name = Self.discoveredName(
+			knownNames: devices.map(\.name),
+			instance: device.name,
+			displayName: displayName
+		)
 		do {
-			_ = try config.add(name: device.name, host: address, port: device.port)
+			_ = try config.add(name: name, host: address, port: device.port)
 			try config.save()
 			reloadDevices()
-			Task { await refresh() }
+			await refresh()
 		} catch {
 			errorMessage = Self.describe(error)
 		}

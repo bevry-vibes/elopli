@@ -16,10 +16,10 @@ struct PulseSheet: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 14) {
-			Text(devices.count > 1 ? "Pulse Group" : "Pulse \(devices.first?.name ?? "")")
+			Text(devices.count > 1 ? "Pulse Group" : "Pulse \(devices.first?.title ?? "")")
 				.font(.title3.bold())
 			if devices.count > 1 {
-				Text(devices.map(\.name).joined(separator: ", "))
+				Text(devices.map(\.title).joined(separator: ", "))
 					.font(.caption)
 					.foregroundStyle(.secondary)
 			}

@@ -265,7 +265,7 @@ struct DiscoverySheet: View {
 						case .new:
 							if let device = row.discovered {
 								Button("Add") {
-									model.addDiscovered(device)
+									Task { await model.addDiscovered(device) }
 								}
 								.disabled(device.address == nil)
 								.help(
@@ -304,7 +304,7 @@ struct DiscoverySheet: View {
 			} ?? false
 			return DiscoveryRow(
 				id: "known-\(known.name)",
-				name: known.name,
+				name: known.title,
 				detail: detail,
 				state: discovered == nil ? .missing : .added,
 				needsUpdate: needsUpdate,

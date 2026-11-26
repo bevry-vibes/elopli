@@ -410,6 +410,12 @@ impl FfiConfig {
 		Ok(self.lock()?.add(Device { name, host, port })?)
 	}
 
+	/// Rename a registry entry, keeping its position. Returns true when the
+	/// name changed. The caller saves the registry and migrates link groups.
+	pub fn rename(&self, from: String, to: String) -> Result<bool, FfiError> {
+		Ok(self.lock()?.rename(&from, &to)?)
+	}
+
 	pub fn reorder(&self, names: Vec<String>) -> Result<(), FfiError> {
 		self.lock()?.reorder(&names)?;
 		Ok(())

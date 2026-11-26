@@ -123,9 +123,9 @@ struct LightCardView: View {
 	private var header: some View {
 		HStack(alignment: .top, spacing: 8) {
 			VStack(alignment: .leading, spacing: 2) {
-				Text(device.name)
+				Text(device.title)
 					.font(.headline)
-				Text(subtitle)
+				Text(device.subtitle)
 					.font(.caption)
 					.foregroundStyle(.secondary)
 			}
@@ -337,21 +337,6 @@ struct LightCardView: View {
 			return "off"
 		}
 		return "\(Int(brightness.rounded()))%"
-	}
-
-	private var subtitle: String {
-		let display = device.info?.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-		let product = device.info?.product.trimmingCharacters(in: .whitespacesAndNewlines)
-		if let display, !display.isEmpty, display.caseInsensitiveCompare(device.name) != .orderedSame {
-			if let product, !product.isEmpty {
-				return "\(display) · \(product)"
-			}
-			return display
-		}
-		if let product, !product.isEmpty {
-			return product
-		}
-		return device.host
 	}
 
 	private var wifiIcon: some View {
