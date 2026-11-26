@@ -40,6 +40,7 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 - Windows refresh and discovery run off the command thread so offline lights cannot starve UI actions.
 - Newly discovered lights use the device display name when it is unique; a duplicate display name falls back to the mDNS instance.
 - The light display name is now authoritative across interfaces: rename updates the registry key and link groups, refresh adopts a name changed elsewhere, and the CLI `rename` and `discover --write` follow the same rule.
+- The macOS app follows the display-name rule: Rename updates the registry key and Swift link groups, refresh adopts a remote rename, discovery prefers a unique display name, and cards title by display name.
 - The Linux header uses the macOS and Windows icon order: Refresh, Discover, All On, All Off, Settings.
 - Linux cards drag by their background; the grip icons are gone. The panel has close-only chrome, WiFi quality colours, a filled Fluent flame, rounded brightness tracks, and a libadwaita-style switch.
 - Linux programmatic switch changes use `GtkSwitch::activate()` so All On/All Off animate; fixed-width value labels and fixed control margins keep the card from reflowing.

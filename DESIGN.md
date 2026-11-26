@@ -330,7 +330,7 @@ The distance-weighted budget and the endpoint hold provide the smoothness.
 ### 7.2 Cards and controls
 
 Each light is a card with power, brightness, warmth, WiFi, rename, power-on behaviour, and animation actions.
-The card title is the local registry name; the subtitle shows the light's hardware display name when it differs, so Rename is visible immediately.
+The card title is the light's display name when set, otherwise the registry key; the subtitle shows the product, falling back to the host.
 The temperature slider runs warm on the left to cool/blue on the right, matching the sweep order.
 The brightness slider colour follows the active warmth.
 The brightness slider is thin at the low end and thick at the high end.
@@ -501,7 +501,6 @@ The group actions run the same animation on every member of the group.
 
 - Linux Ubuntu 24.04 and KDE validation, the AppImage release recipe, publication to a Soar repository, and visual regression checks; Flatpak is shelved.
 - The Linux app CI job needs its first run on the pushed commit.
-- Migrate the macOS session to the shared naming rule; its UI already shows the remote display name.
 - Windows Authenticode signing and a public Scoop bucket.
 - Windows ARM64.
 - A stable public repository remote for Elopli.

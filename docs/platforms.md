@@ -10,7 +10,7 @@
 
 The Rust core and CLI compile for all three platforms.
 The shared `elopli-session` crate owns grouping, refresh revisions, live slider writes, discovery rows, and animation hand-off.
-The macOS UI still carries its Swift session layer; migrating it to the shared crate is an open item.
+The macOS UI still carries its Swift session layer; it now follows the shared naming rule, and migrating the remaining session logic to the shared crate is an open item.
 The Windows and Linux UIs are renderers over the shared session layer; the macOS UI still has its own.
 
 ## Shared rules
@@ -31,6 +31,7 @@ The Windows and Linux UIs are renderers over the shared session layer; the macOS
 
 - `./scripts/build-macos.sh` with a development team for App Intents.
 - `CODE_SIGNING_ALLOWED=NO` is supported for CI-only builds.
+- Rename writes the light, updates the registry key, and migrates Swift link groups; a refresh adopts a name changed by another interface.
 - Accessibility and localization are deferred until after v1.
 - Release work: universal binary, hardened runtime, Developer ID signing, notarization, DMG/ZIP.
 
