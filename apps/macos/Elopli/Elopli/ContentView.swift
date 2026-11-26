@@ -178,19 +178,61 @@ private struct PanelContentHeightKey: PreferenceKey {
 	}
 }
 
-private struct DiscoveryRow: Identifiable {
-	enum State {
-		case added
-		case missing
-		case new
-	}
+private struct DiscoveryRowView: View {
+	let row: FfiDiscoveryRow
+	@ObservedObject var model: AppModel
 
-	let id: String
-	let name: String
-	let detail: String
-	let state: State
-	let needsUpdate: Bool
-	let discovered: FfiDiscoveredDevice?
+	var body: some View {
+		HStack {
+			VStack(alignment: .leading) {
+				Text(row.name)
+				Text(row.detail)
+					.font(.caption)
+					.foregroundStyle(.secondary)
+			}
+			Spacer()
+			switch row.state {
+			case .added:
+				if row.needsUpdate, let device = row.discovered {
+					Button("Update") {
+						Task {
+							await model.updateDiscovered(device)
+						}
+					}
+					.buttonStyle(.bordered)
+					.help("Update this light's saved address")
+				} else {
+					Button("Added") {}
+						.buttonStyle(.bordered)
+						.disabled(true)
+				}
+			case .missing:
+				Text("Missing")
+					.font(.callout)
+					.padding(.horizontal, 10)
+					.padding(.vertical, 4)
+					.foregroundStyle(.red)
+					.background(
+						RoundedRectangle(cornerRadius: 6)
+							.stroke(.red.opacity(0.45), lineWidth: 1)
+					)
+					.opacity(0.75)
+					.help("Not found on the network. Power cycle the light, wait for it to reconnect, then scan again.")
+			case .new:
+				if let device = row.discovered {
+					Button("Add") {
+						Task { await model.addDiscovered(device) }
+					}
+					.disabled(device.address == nil)
+					.help(
+						device.address == nil
+							? "This light did not advertise an IPv4 address."
+							: "Add this light"
+					)
+				}
+			}
+		}
+	}
 }
 
 struct DiscoverySheet: View {
@@ -198,7 +240,7 @@ struct DiscoverySheet: View {
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
-		let rows = discoveryRows
+		let rows = model.discoveryRows
 		VStack(alignment: .leading, spacing: 14) {
 			HStack {
 				Text("Discover Lights")
@@ -228,54 +270,8 @@ struct DiscoverySheet: View {
 				)
 				.frame(maxWidth: .infinity, minHeight: 160)
 			} else {
-				List(rows) { row in
-					HStack {
-						VStack(alignment: .leading) {
-							Text(row.name)
-							Text(row.detail)
-								.font(.caption)
-								.foregroundStyle(.secondary)
-						}
-						Spacer()
-						switch row.state {
-						case .added:
-							if row.needsUpdate, let device = row.discovered {
-								Button("Update") {
-									model.updateDiscovered(device)
-								}
-								.buttonStyle(.bordered)
-								.help("Update this light's saved address")
-							} else {
-								Button("Added") {}
-									.buttonStyle(.bordered)
-									.disabled(true)
-							}
-						case .missing:
-							Text("Missing")
-								.font(.callout)
-								.padding(.horizontal, 10)
-								.padding(.vertical, 4)
-								.foregroundStyle(.red)
-								.background(
-									RoundedRectangle(cornerRadius: 6)
-										.stroke(.red.opacity(0.45), lineWidth: 1)
-								)
-								.opacity(0.75)
-								.help("Not found on the network. Power cycle the light, wait for it to reconnect, then scan again.")
-						case .new:
-							if let device = row.discovered {
-								Button("Add") {
-									Task { await model.addDiscovered(device) }
-								}
-								.disabled(device.address == nil)
-								.help(
-									device.address == nil
-										? "This light did not advertise an IPv4 address."
-										: "Add this light"
-								)
-							}
-						}
-					}
+				List(rows, id: \.id) { row in
+					DiscoveryRowView(row: row, model: model)
 				}
 				.frame(minHeight: 220)
 			}
@@ -289,42 +285,4 @@ struct DiscoverySheet: View {
 		.padding(20)
 		.frame(width: 560, height: 380)
 	}
-
-	private var discoveryRows: [DiscoveryRow] {
-		var rows = model.devices.map { known -> DiscoveryRow in
-			let discovered = model.discovered.first { AppModel.matches(known, $0) }
-			let detail: String
-			if let discovered {
-				detail = "\(discovered.product) · \(discovered.address ?? discovered.host)"
-			} else {
-				detail = "\(known.info?.product ?? known.host) · \(known.host) · not found"
-			}
-			let needsUpdate = discovered?.address.map {
-				known.host.caseInsensitiveCompare($0) != .orderedSame
-			} ?? false
-			return DiscoveryRow(
-				id: "known-\(known.name)",
-				name: known.title,
-				detail: detail,
-				state: discovered == nil ? .missing : .added,
-				needsUpdate: needsUpdate,
-				discovered: discovered
-			)
-		}
-		for device in model.discovered
-		where !model.devices.contains(where: { AppModel.matches($0, device) }) {
-			rows.append(
-				DiscoveryRow(
-					id: "new-\(device.name)",
-					name: device.name,
-					detail: "\(device.product) · \(device.address ?? device.host)",
-					state: .new,
-					needsUpdate: false,
-					discovered: device
-				)
-			)
-		}
-		return rows
-	}
-
 }

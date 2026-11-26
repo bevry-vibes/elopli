@@ -23,26 +23,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		guard CommandLine.arguments.contains("--smoke-test") else { return }
-		Task {
+		Task.detached {
 			do {
-				let config = try FfiConfig.load(path: nil)
-				let devices = try config.devices()
-				print("config: \(try config.path())")
-				for device in devices {
-					let client = try FfiClient(
-						host: device.host,
-						port: device.port,
-						timeoutSeconds: 3.0,
-						retries: 2,
-						transport: "auto"
+				let session = try FfiSession.load(path: nil)
+				var snapshot = session.snapshot()
+				let deadline = Date().addingTimeInterval(15)
+				while Date() < deadline {
+					if snapshot.revision > 0, !snapshot.refreshing {
+						break
+					}
+					snapshot = session.waitForSnapshot(
+						after: snapshot.revision,
+						timeoutMs: 500
 					)
-					let snapshot = try client.snapshot()
-					let wifi = snapshot.info.wifi?.ssid ?? "-"
+				}
+				print("config: \(snapshot.configPath)")
+				print("revision: \(snapshot.revision), refreshing: \(snapshot.refreshing)")
+				for device in snapshot.devices {
+					let state = device.state
+					let wifi = device.info?.wifi?.ssid ?? "-"
 					print(
-						"\(device.name): \(snapshot.state.on ? "on" : "off") "
-							+ "\(snapshot.state.brightness)% "
-							+ "\(snapshot.state.warmth)% wifi=\(wifi)"
+						"\(device.title): \(state?.on == true ? "on" : "off") "
+							+ "\(state?.brightness ?? 0)% "
+							+ "\(state?.warmth ?? 0)% wifi=\(wifi) "
+							+ "error=\(device.error ?? "-")"
 					)
+				}
+				if let error = snapshot.error {
+					print("smoke test failed: \(error)")
+					exit(1)
 				}
 				exit(0)
 			} catch {
