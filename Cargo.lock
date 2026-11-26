@@ -455,6 +455,7 @@ name = "elopli-ffi"
 version = "0.1.0"
 dependencies = [
  "elopli-core",
+ "elopli-session",
  "thiserror",
  "uniffi",
 ]

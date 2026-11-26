@@ -666,14 +666,15 @@ impl Session {
 	}
 
 	/// Remove live values after the clear delay, unless the name still has a
-	/// pending slider write.
-	pub fn clear_stale_live(&mut self, now: Instant) {
+	/// pending slider write. Returns true when a value was removed.
+	pub fn clear_stale_live(&mut self, now: Instant) -> bool {
 		let stale = self
 			.live_at
 			.iter()
 			.filter(|(_, at)| now.saturating_duration_since(**at) >= LIVE_CLEAR_DELAY)
 			.map(|((name, kind), _)| (name.clone(), *kind))
 			.collect::<Vec<_>>();
+		let mut cleared = false;
 		for (name, kind) in stale {
 			if self.sliders.has_pending_for(&name) {
 				continue;
@@ -688,7 +689,9 @@ impl Session {
 				LinkKind::Power | LinkKind::Card => {}
 			}
 			self.live_at.remove(&(name, kind));
+			cleared = true;
 		}
+		cleared
 	}
 
 	pub fn has_pending_slider_writes(&self) -> bool {
@@ -735,6 +738,20 @@ impl Session {
 			self.links.save(&self.links_path)?;
 		}
 		Ok(())
+	}
+
+	/// Drop the pending link selection without committing it.
+	pub fn clear_pending_links(&mut self) {
+		self.links.clear_pending();
+	}
+
+	/// Replace the link graph with groups from another interface, then
+	/// normalize and persist it.
+	pub fn import_links(&mut self, groups: Vec<LinkGroup>) -> Result<()> {
+		self.links.groups = groups;
+		self.links.clear_pending();
+		self.links.normalize();
+		self.links.save(&self.links_path)
 	}
 
 	pub fn commit_links(&mut self) -> Result<()> {
@@ -1400,6 +1417,28 @@ mod tests {
 		session.finish_refresh(&revisions, fetched);
 		assert!(!session.refreshing());
 		assert_eq!(session.devices()[0].state.unwrap().brightness, 42);
+	}
+
+	#[test]
+	fn importing_links_replaces_the_graph_and_clears_pending() {
+		let mut session = refresh_session();
+		session.toggle_link("Left", LinkKind::Warmth).unwrap();
+		assert!(!session.links().pending.is_empty());
+		session
+			.import_links(vec![LinkGroup {
+				kind: LinkKind::Card,
+				device_names: vec!["Left".to_string(), "Right".to_string()],
+			}])
+			.unwrap();
+		assert!(session.links().pending.is_empty());
+		assert_eq!(
+			session.links().groups,
+			vec![LinkGroup {
+				kind: LinkKind::Card,
+				device_names: vec!["Left".to_string(), "Right".to_string()],
+			}]
+		);
+		assert!(session.links_path().exists());
 	}
 
 	#[test]

@@ -210,7 +210,9 @@ fn run(
 			session.write_slider(&key, value);
 			wrote_slider = true;
 		}
-		session.clear_stale_live(Instant::now());
+		if session.clear_stale_live(Instant::now()) {
+			dirty = true;
+		}
 		if wrote_slider {
 			dirty = true;
 		}

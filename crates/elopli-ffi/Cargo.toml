@@ -14,6 +14,7 @@ crate-type = ["cdylib", "staticlib", "lib"]
 
 [dependencies]
 elopli-core = { version = "0.1.0", path = "../elopli-core" }
+elopli-session = { version = "0.1.0", path = "../elopli-session" }
 uniffi.workspace = true
 thiserror.workspace = true
 

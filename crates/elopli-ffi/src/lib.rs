@@ -1,5 +1,7 @@
 uniffi::setup_scaffolding!();
 
+mod session;
+
 use std::sync::{Arc, Mutex};
 
 use elopli_core::{
