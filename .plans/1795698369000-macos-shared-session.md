@@ -4,7 +4,7 @@ Assisted-by: OpenCode · DeepSeek V4.1 Flash <opencode-opencodego-deepseekv41fla
 
 Provenance: [1795698369000-macos-shared-session.prompts.md](1795698369000-macos-shared-session.prompts.md)
 
-**Status:** delivery complete · 2026-11-26 · unsigned macOS build and session smoke test verified.
+**Status:** delivery complete · 2026-11-27 · menu-bar app and App Intents exercised by the user.
 
 The Windows and Linux apps use the shared `elopli-session` crate.
 The macOS app still carried a Swift copy of refresh revisions, link groups, slider coalescing, discovery rows, and animation hand-off.
@@ -58,7 +58,8 @@ elopli-session::Session
 - `Elopli.app/Contents/MacOS/Elopli --smoke-test` loaded the platform registry, waited for the session refresh, and reported Back, Left, and Right with live state.
 - The first smoke launch imported the legacy `com.bevry.optoli` link group into `links.json` beside the registry.
 
-## Remaining
+## Verified on hardware
 
-- Real-hardware exercise of rename, link commit, sliders, pulse, sweep, and discovery from the rebuilt app.
-- App Intents still use the synchronous `FfiConfig`/`FfiClient` path; they are separate processes and converge on the session's next refresh.
+- The rebuilt macOS menu-bar app works from the live menu extra: cards, state, and the session-backed interface were exercised by the user.
+- App Intents continue to work through their synchronous `FfiConfig`/`FfiClient` path and converge on the session's next refresh.
+- No further migration or verification work remains for this delivery.

@@ -12,3 +12,7 @@ The prompts are verbatim.
 ## Follow-up
 
 > continue until completion or intervention requireed
+
+## Verification report
+
+> I've tested the app running in the menubar righ now and it works fine. App intents work fine too.
