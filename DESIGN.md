@@ -52,8 +52,8 @@ Non-goals:
 The CLI is a thin wrapper around the core.
 The core owns validation, transport, discovery, registry persistence, and animation; it depends on platform services such as `dirs`, `mdns-sd`, file locks, and `curl` only through the transport layer.
 The session layer owns grouping, live slider writes, config reloads, refresh revisions, discovery presentation, and animation state.
-The Windows and Linux apps render a `SessionSnapshot` and send commands to a worker thread.
-The macOS app still keeps its Swift session layer; migrating it to `elopli-session` is an open item.
+All three apps render a `SessionSnapshot` and send commands to a worker thread.
+The macOS app reaches the shared session through UniFFI.
 A UI may present state, but it must not implement protocol rules of its own.
 
 ## 4. Device protocol and transport
@@ -315,6 +315,7 @@ The distance-weighted budget and the endpoint hold provide the smoothness.
 
 - Use SwiftUI `MenuBarExtra` with `.menuBarExtraStyle(.window)`.
 - Use `LSUIElement`; there is no Dock icon and no draggable window.
+- Render `SessionSnapshot` values from the shared session, which runs on a Rust worker thread reached through UniFFI.
 - The menu panel polls state every five seconds, reloads the registry, and refreshes on activation and after an action.
 - Refresh polling pauses for a light that is animating.
 - The app uses App Intents for Shortcuts.
@@ -506,6 +507,5 @@ The group actions run the same animation on every member of the group.
 - A stable public repository remote for Elopli.
 - Accessibility, keyboard navigation, and localization are deferred until after v1.
 - Default Shortcuts' **Show When Run** to off for Elopli actions without crashing Shortcuts; no public App Intents API or safe metadata workaround is known.
-- Migrate the macOS session logic (link graph, slider coordinator, discovery rows) to `elopli-session`; the Windows app already uses the shared crate.
 - Real-hardware Windows smoke tests; the Linux app CI job is in place.
 - Windows discovery needs a firewall and mDNS diagnostic in the UI when a browse returns nothing.

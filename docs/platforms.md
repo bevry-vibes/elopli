@@ -10,8 +10,7 @@
 
 The Rust core and CLI compile for all three platforms.
 The shared `elopli-session` crate owns grouping, refresh revisions, live slider writes, discovery rows, and animation hand-off.
-The macOS UI still carries its Swift session layer; it now follows the shared naming rule, and migrating the remaining session logic to the shared crate is an open item.
-The Windows and Linux UIs are renderers over the shared session layer; the macOS UI still has its own.
+All three UIs render `SessionSnapshot` values from the shared session layer; macOS reaches it through UniFFI.
 
 ## Shared rules
 
@@ -31,7 +30,10 @@ The Windows and Linux UIs are renderers over the shared session layer; the macOS
 
 - `./scripts/build-macos.sh` with a development team for App Intents.
 - `CODE_SIGNING_ALLOWED=NO` is supported for CI-only builds.
-- Rename writes the light, updates the registry key, and migrates Swift link groups; a refresh adopts a name changed by another interface.
+- The app runs `elopli-session` on a Rust worker thread and consumes snapshots through UniFFI; Swift no longer owns refresh, link, slider, or discovery state.
+- Link groups live in `links.json` beside the registry. The first launch imports the old UserDefaults groups.
+- Rename writes the light, updates the registry key, and migrates link groups; a refresh adopts a name changed by another interface.
+- The app uses the automatic transport so ordinary actions can fall back to `curl`; animations still require a persistent native connection.
 - Accessibility and localization are deferred until after v1.
 - Release work: universal binary, hardened runtime, Developer ID signing, notarization, DMG/ZIP.
 
@@ -62,7 +64,7 @@ The Windows and Linux UIs are renderers over the shared session layer; the macOS
 
 ## Before the first Windows/Linux beta
 
-- Shared session/state layer extracted: done for Windows; macOS migration open.
+- Shared session/state layer extracted: done for all three apps.
 - CI green on macOS, Linux, and Windows with formatting, clippy, tests, release builds, and cross-checks: Windows and Linux app jobs added; the Linux job needs its first pushed run.
 - Connection reuse, atomic registry writes, and structured errors in place: done.
 - Packaging, autostart, single-instance, firewall, and update policy documented: Windows done; Linux packaging built and installed through Soar, AppImage release publication open.
