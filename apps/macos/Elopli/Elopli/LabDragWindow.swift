@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Card frames in the mirror's shared coordinate space, used to find the
-/// drop target when a native drag ends.
-final class LabDragRegistry {
+/// Card frames in the mirror's coordinate space plus the card currently under
+/// the lifted card, shared so the under-card can tilt and the drop target is
+/// resolved from the drag position rather than the native drop event.
+final class LabDragRegistry: ObservableObject {
 	static let shared = LabDragRegistry()
+	@Published var hoveredName: String?
 	var frames: [String: CGRect] = [:]
 }
 

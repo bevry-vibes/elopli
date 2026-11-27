@@ -23,12 +23,22 @@ struct PreviewLightCard: View {
 	@State private var dragTranslation: CGSize = .zero
 	@State private var dragPressConfirmed = false
 	@State private var dragReleaseTicks = 0
+	@State private var cardFrame: CGRect = .zero
+	@ObservedObject private var dragRegistry = LabDragRegistry.shared
 
 	/// Pointer delta is sampled in screen coordinates (y up); SwiftUI offsets
 	/// use a top-left origin (y down), so flip the vertical component. The drag
 	/// is vertical-only, so the horizontal offset stays zero.
 	private var dragOffset: CGSize {
 		CGSize(width: 0, height: -dragTranslation.height)
+	}
+
+	/// The lifted card tilts one way; the card under it tilts the other way to
+	/// show it is the ready drop target.
+	private var tiltAngle: Angle {
+		if isDragging { return .degrees(-2) }
+		if dragRegistry.hoveredName == device.name { return .degrees(2) }
+		return .zero
 	}
 
 	@Namespace private var namespace
@@ -79,15 +89,20 @@ struct PreviewLightCard: View {
 		isDragging = true
 		dragStart = NSEvent.mouseLocation
 		dragTranslation = .zero
+		dragRegistry.hoveredName = nil
 	}
 
 	private func endDrag() {
 		guard isDragging else { return }
 		dragTimer?.invalidate()
 		dragTimer = nil
-		// The reorder is handled by the target card's `.dropDestination`; here we
-		// just release the lift back into the card's (possibly new) slot.
-		withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+		// Resolve the drop from the drag position: whatever card the lifted card
+		// is over becomes the target, so both directions move the same way.
+		withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+			if let target = dragRegistry.hoveredName, target != device.name {
+				model.moveDevice(device.name, onto: target)
+			}
+			dragRegistry.hoveredName = nil
 			isDragging = false
 			dragTranslation = .zero
 		}
@@ -166,6 +181,16 @@ struct PreviewLightCard: View {
 						width: mouse.x - start.x,
 						height: mouse.y - start.y
 					)
+					// The card under the lifted card's centre becomes the target.
+					let centerY = cardFrame.midY + dragOffset.height
+					let hovered = dragRegistry.frames.first(where: { name, frame in
+						name != device.name
+							&& frame.minY <= centerY
+							&& centerY <= frame.maxY
+					})?.key
+					if dragRegistry.hoveredName != hovered {
+						dragRegistry.hoveredName = hovered
+					}
 				}
 				RunLoop.main.add(timer, forMode: .common)
 				dragTimer = timer
@@ -189,11 +214,9 @@ struct PreviewLightCard: View {
 			model.setCardHover(device.name, hovering: hovering)
 		}
 		.dropDestination(for: String.self) { items, _ in
-			guard let name = items.first, name != device.name else { return false }
-			withAnimation(.smooth) {
-				model.moveDevice(name, onto: device.name)
-			}
-			return true
+			// Accept the drop so the session ends normally; `endDrag` resolves the
+			// actual target from the drag position so both directions reorder.
+			items.first != nil
 		}
 		.onAppear {
 			brightness = Double(
@@ -321,14 +344,32 @@ struct PreviewLightCard: View {
 			// reflow) so the cards around it stay visible.
 			cardWithAbility
 				.offset(isDragging ? dragOffset : .zero)
-				.rotationEffect(isDragging ? .degrees(-2) : .zero)
+				.rotationEffect(tiltAngle)
 				.scaleEffect(isDragging ? 0.8 : 1)
 				.animation(
 					.spring(response: 0.32, dampingFraction: 0.82),
 					value: isDragging
 				)
+				.animation(
+					.spring(response: 0.3, dampingFraction: 0.7),
+					value: dragRegistry.hoveredName
+				)
 		}
 		.zIndex(isDragging ? 1 : 0)
+		.background {
+			GeometryReader { geometry in
+				Color.clear
+					.onAppear {
+						let frame = geometry.frame(in: .global)
+						cardFrame = frame
+						LabDragRegistry.shared.frames[device.name] = frame
+					}
+					.onChange(of: geometry.frame(in: .global)) { _, frame in
+						cardFrame = frame
+						LabDragRegistry.shared.frames[device.name] = frame
+					}
+			}
+		}
 	}
 
 	private var lightColor: Color {
@@ -513,6 +554,16 @@ struct PreviewLightCard: View {
 		let color = model.linkColor(for: target)
 		if color == .yellow {
 			return (settings.commandClickEffect, .yellow)
+		}
+		// A grouped card styles every component (track, thumb, toggle, overlay)
+		// with the grouped state, even though `AppModel.isLinked` reports the
+		// individual fields as not separately linked (the group is card-level).
+		if model.isInCardGroup(device.name) {
+			return (
+				settings.groupedEffect,
+				model.linkColor(for: LinkTarget(device: device.name, kind: .card))
+					?? Color(red: 1, green: 0, blue: 1).opacity(0.55)
+			)
 		}
 		if model.isLinked(target) {
 			return (
