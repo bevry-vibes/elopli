@@ -841,7 +841,7 @@ struct GlassLabSurface: ViewModifier {
 				// LightCardView.linkBorder puts its radius-7 shadow on the
 				// stroke, not on the filled surface. Keeping it here gives the
 				// same tight halo instead of a broad glow around the card.
-				labBorder(shape, appearance: appearance, tint: resolvedTint)
+				labBorder(glassShape, appearance: appearance, tint: resolvedTint)
 					.labShadow(
 						appearance.shadow == .linkGlow
 							? .linkGlow : .none,
