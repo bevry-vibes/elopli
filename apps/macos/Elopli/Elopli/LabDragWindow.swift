@@ -104,7 +104,8 @@ private struct LabAnimatedDragView: View {
 			.rotationEffect(.degrees(lean))
 			.scaleEffect(x: stretch, y: 2 - stretch)
 			.animation(
-				.spring(response: 0.35, dampingFraction: 0.3),
+				// Heavily damped: one soft give per movement, then settles.
+				.spring(response: 0.3, dampingFraction: 0.9),
 				value: motion.drive
 			)
 			.onAppear {
