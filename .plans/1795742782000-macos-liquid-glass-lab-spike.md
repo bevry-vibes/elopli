@@ -175,6 +175,16 @@ Unchanged: Rust core/session, CLI, Windows/Linux apps, production card and slide
 - Release now reverses the pickup transform at the drop position before removing the floating window, giving a put-down transition matching the lift.
 - Card frames are reassigned to the committed device order at mouse-up, so a fast second drag does not use stale geometry. A mouse-button watchdog ends drags whose native session is cancelled without an end phase, fixing stuck placeholders.
 
+## Untransformable glass (reverted)
+
+Records the attempt to let a card styled with true `glassEffect` keep its exact material while it is lifted. It cannot. The working tree was reverted to `e386b03`; the attempts remain in the commit range `e386b03..c59908e` for reference.
+
+- Symptom: a card with `glass: regular` or `glass: clear` changes height while dragging. The glass surface keeps its pre-drag size while the 80% shrink scales the content, leaving an empty margin and an edge halo. The halo stays axis-aligned even while the card is tilted, and it appears at rest too, although shadow and glow are `none`.
+- Root cause: Liquid Glass is anchored to the view's layout bounds. `.scaleEffect`, `.rotationEffect`, and `.transformEffect` are render transforms and never touch layout, so `glassEffect` and its edge halo stay on the old bounds. Apple documents the anchoring and `Glass` exposes no transform-aware option. The halo is the material's own; nothing in `GlassLabSurface` draws outside the card shape when shadow and glow are `none`, and there is no API to disable it.
+- Attempts that failed: flattening the card with `.compositingGroup()` on the card and on a parent wrapper (`55b5f45`, `62a2bf7`, `082118c`); rasterising with `.drawingGroup()`, which broke glass and toggle rendering (reverted in `f313818`); `.transformEffect` (`84700c0`, reverted in `daacef6`); swapping the material for its equivalent during the drag, rejected as cheating (`16357d2`); transforming the `Shape` passed to `glassEffect` alone, which fixed the size but left the border behind (`7089de7`); transforming the content and the shape together, which brought the border along but double-applied and misaligned (`1a1ebc2`, `025c732`); drawing the border from the transformed shape (`8029014`); and animating the content and shape in one transaction, which reduced but did not remove the tear and stutter (`c59908e`).
+- Progress worth keeping: during the attempt, the glass surface did follow the shape's scale and rotation, and the border, highlight, wash, and sheen could all be driven from the same transformed shape. The drag itself (in-window lift, vertical follow, 80% transform, left tilt, pointer-based target, under-card tilts) is unchanged and stayed usable throughout.
+- Decision: true glass stays a lab-only style that is never transformed. The product card keeps its material surface, and the drag keeps the plain card render transform from `e386b03`. Revisit only if the SDK makes Liquid Glass transform-aware or exposes its edge halo.
+
 ## Risks
 
 - Tint and interactivity are composed onto a single `Glass` value from independent switches, so every base style can be tinted and interactive together; the material layer is a separate backing.

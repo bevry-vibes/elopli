@@ -308,6 +308,8 @@ The distance-weighted budget and the endpoint hold provide the smoothness.
 | Centering the title on its full ink box | X-height centering on the lowercase `o` | The `p` descender pulled the visual centre down; the `o` is the optical centre. |
 | Installing the Soar AppImage package as `elopli` | Install as `elopli-app` | The AppImage carries both the GUI and the CLI; `elopli` shadowed the CLI in `PATH`. |
 | A blank Soar launcher icon | User hicolor `index.theme` plus `gtk-update-icon-cache` | The icon file existed, but the stale user icon cache did not resolve it. |
+| Lift the card, glass included, with `scaleEffect`/`rotationEffect` | Keep the plain card render transform; the product card surface stays a material | Liquid Glass is anchored to the view's layout bounds, so a transformed glass card keeps a full-size surface and an axis-aligned edge halo. |
+| Make the glass follow the transform (`compositingGroup`, `drawingGroup`, `transformEffect`, parent wrapper, transformed `Shape`) | Reverted to `e386b03` | Flattening did nothing or broke the glass; transforming the shape double-applied against the content and tore when the surface re-resolved. History: `e386b03..c59908e`. |
 
 ## 7. Native app design
 
@@ -342,6 +344,7 @@ The card uses a frosted `.ultraThinMaterial` surface with layered highlights and
 The brightness and warmth tracks get glass backings, translucent colour fills, subtle sheen and rim light, and tinted interactive glass thumbs. The pulse range uses a glass track and glass low/peak thumbs.
 Using material for the card instead of `glassEffect` keeps the sliders' glass sampling clean and removes the dark seams that appeared between overlapping glass cards.
 The macOS app targets macOS 27 or later so it can use the whole Liquid Glass API, including App Kit's interactive glass effect that Apple introduced in macOS 27. There is no legacy material fallback.
+A card styled with true `glassEffect` (the lab's regular/clear options) must not be transformed. The glass surface and its edge halo are anchored to the layout bounds, so scaling or rotating the card leaves them behind; the halo stays axis-aligned even when the card tilts, and its size cannot be changed by the mix-and-match shadow or glow controls. Flattening or transforming the shape does not fix it and makes the drag tear. Do not retry those approaches without a new SDK facility; the experiment log is the `e386b03..c59908e` commit range and the liquid glass lab spike plan.
 
 Durations in the pulse and sweep sheets accept `1.0s`, `500ms`, `10m`, `1h`, or a bare number as seconds, with a default of 1.0s.
 The CLI accepts the same forms.
@@ -507,6 +510,7 @@ The group actions run the same animation on every member of the group.
 | D31 | Menu buttons are flat at rest with a reserved transparent border; theme states for special states | Keeps the familiar hover/press look without letting the hover border shift the controls. | GTK exposes a flap/menu style that separates rest and special states without layout changes. |
 | D32 | Discovery is automatic only while no lights are known; a manual **Scan for New Lights** repeats for 120 s with a 2 s cooldown | New lights appear during onboarding without polling a working list; the cooldown balances responsiveness and multicast load. | A persistent mDNS browser replaces repeated browses, or users want background discovery with lights present. |
 | D33 | The macOS menu-bar icon is the full-colour app icon by default; **Monochrome Icon** selects the template lightbulb | The app icon is recognisable and the monochrome option stays available for a quieter menu bar. | The colourful icon does not read well at menu-bar size or users expect monochrome by default. |
+| D34 | A card styled with true `glassEffect` is never transformed; the product card stays on a material surface, because Liquid Glass is anchored to layout bounds and its edge halo cannot be disabled | A future SDK makes the glass transform-aware or exposes its edge halo. |
 
 ## 11. Open items
 
