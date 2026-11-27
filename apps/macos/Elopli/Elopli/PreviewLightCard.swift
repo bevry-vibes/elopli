@@ -420,7 +420,11 @@ struct PreviewLightCard: View {
 			.compositingGroup()
 			.offset(isDragging ? dragOffset : .zero)
 			.rotationEffect(tiltAngle)
-			.scaleEffect(isDragging ? 0.8 : 1)
+			.transformEffect(
+				isDragging
+					? CGAffineTransform(scaleX: 0.8, y: 0.8)
+					: .identity
+			)
 			.animation(
 				.spring(response: 0.32, dampingFraction: 0.82),
 				value: isDragging
