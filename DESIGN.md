@@ -338,7 +338,10 @@ The brightness slider colour follows the active warmth.
 The brightness slider is thin at the low end and thick at the high end.
 The slider control has a glow whose size follows brightness.
 The low glow is absent when the light is off and the slider is not being dragged.
-The card uses material and a border; it has no drop shadow.
+The card uses a frosted `.ultraThinMaterial` surface with layered highlights and a gradient rim; it has no drop shadow and no nested glass layer.
+The brightness and warmth tracks get glass backings, translucent colour fills, subtle sheen and rim light, and tinted interactive glass thumbs. The pulse range uses a glass track and glass low/peak thumbs.
+Using material for the card instead of `glassEffect` keeps the sliders' glass sampling clean and removes the dark seams that appeared between overlapping glass cards.
+The macOS app targets macOS 26 or later, the first release in the 2025 design language, so the glass APIs are available without a material fallback.
 
 Durations in the pulse and sweep sheets accept `1.0s`, `500ms`, `10m`, `1h`, or a bare number as seconds, with a default of 1.0s.
 The CLI accepts the same forms.

@@ -22,11 +22,32 @@ struct GradientSlider: View {
 		GeometryReader { geometry in
 			let width = geometry.size.width
 			let thumbSize: CGFloat = 16
-			let trackHeight: CGFloat = 6
+			let trackHeight: CGFloat = 10
 			let travel = max(1, width - thumbSize)
 			let x = fraction * travel
 
 			ZStack(alignment: .leading) {
+				Capsule()
+					.fill(.white.opacity(0.06))
+					.frame(height: trackHeight)
+					.glassEffect(.regular, in: Capsule())
+					.overlay {
+						Capsule()
+							.strokeBorder(
+								LinearGradient(
+									colors: [
+										.white.opacity(0.60),
+										.white.opacity(0.10),
+										.black.opacity(0.10),
+									],
+									startPoint: .top,
+									endPoint: .bottom
+								),
+								lineWidth: 0.8
+							)
+					}
+					.shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+
 				Capsule()
 					.fill(
 						LinearGradient(
@@ -35,18 +56,16 @@ struct GradientSlider: View {
 							endPoint: .trailing
 						)
 					)
-					.frame(height: trackHeight)
-					.overlay(
+					.opacity(0.68)
+					.frame(height: trackHeight - 2)
+					.overlay { Capsule().glassSheen() }
+					.overlay {
 						Capsule()
-							.stroke(.primary.opacity(0.32), lineWidth: 1)
-					)
-				Circle()
-					.fill(thumbColor)
-					.frame(width: thumbSize, height: thumbSize)
-					.overlay(
-						Circle()
-							.stroke(.black.opacity(0.22), lineWidth: 0.75)
-					)
+							.strokeBorder(.white.opacity(0.24), lineWidth: 0.6)
+					}
+					.shadow(color: thumbColor.opacity(0.18), radius: 4, y: 1)
+
+				GlassSliderThumb(size: thumbSize, tint: thumbColor)
 					.offset(x: x)
 			}
 			.frame(maxHeight: .infinity)

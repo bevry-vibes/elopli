@@ -35,6 +35,7 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 - The macOS menu bar icon defaults to the app icon and can switch to the monochrome lightbulb.
 - **Scan for New Lights** replaced the Discover Lights menu wording; scanning no longer opens a window.
 - Header and tray actions are ordered Refresh, Scan for New Lights, All On, All Off on every platform.
+- The macOS app now targets macOS 26 or later and uses frosted glass-style cards with translucent glass slider tracks and thumbs.
 - Durations default to `1.0s`; pulse and sweep reject durations that cannot reach every endpoint at the 10 Hz frame limit.
 - `on` and `toggle` now floor brightness at 2% and treat `on` with brightness below 2% as off.
 - Animation frames use a persistent-only transport path and never fall back to `curl`.

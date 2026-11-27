@@ -58,34 +58,42 @@ struct TaperedBrightnessSlider: View {
 			let thumbSize: CGFloat = 16
 			let travel = max(1, width - thumbSize)
 			let x = fraction * travel
-			let glowSize = 6 + fraction * 30
+			let glowSize = 6 + fraction * 28
 			let glowDiameter = thumbSize + glowSize
+			let track = TaperedCapsule(leftHeight: 3, rightHeight: 11)
 
 			ZStack(alignment: .leading) {
 				if isLightOn || isDragging {
 					Circle()
-						.fill(color.opacity(0.55))
+						.fill(color.opacity(0.26))
 						.frame(width: glowDiameter, height: glowDiameter)
-						.blur(radius: 7)
+						.blur(radius: 10)
 						.offset(x: x - glowSize / 2)
+						.allowsHitTesting(false)
+					Circle()
+						.fill(color.opacity(0.28))
+						.frame(width: thumbSize + 8, height: thumbSize + 8)
+						.blur(radius: 3)
+						.offset(x: x - 4)
 						.allowsHitTesting(false)
 				}
 
-				TaperedCapsule(leftHeight: 3, rightHeight: 12)
-					.fill(color)
-					.overlay {
-						TaperedCapsule(leftHeight: 3, rightHeight: 12)
-							.stroke(.primary.opacity(0.32), lineWidth: 1)
-					}
-					.frame(height: 14)
-
-				Circle()
-					.fill(color)
-					.frame(width: thumbSize, height: thumbSize)
-					.overlay(
-						Circle()
-							.stroke(.black.opacity(0.22), lineWidth: 0.75)
+				track
+					.fill(
+						LinearGradient(
+							colors: [color.opacity(0.72), color.opacity(0.34)],
+							startPoint: .top,
+							endPoint: .bottom
+						)
 					)
+					.frame(height: 13)
+					.glassEffect(.regular.tint(color.opacity(0.30)), in: track)
+					.overlay { track.glassSheen() }
+					.overlay { track.glassRim() }
+					.shadow(color: color.opacity(0.18), radius: 5, y: 1)
+					.shadow(color: .black.opacity(0.10), radius: 2, y: 1)
+
+				GlassSliderThumb(size: thumbSize, tint: color)
 					.offset(x: x)
 			}
 			.frame(height: 24)

@@ -43,11 +43,22 @@ struct LightCardView: View {
 		}
 		.padding(14)
 		.frame(maxWidth: .infinity, alignment: .leading)
-		.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-		.overlay(
-			RoundedRectangle(cornerRadius: 18)
-				.stroke(.quaternary, lineWidth: 1)
-		)
+		.background { cardSurface }
+		.overlay {
+			RoundedRectangle(cornerRadius: 18, style: .continuous)
+				.strokeBorder(
+					LinearGradient(
+						colors: [
+							.white.opacity(0.65),
+							.white.opacity(0.10),
+							.black.opacity(0.08),
+						],
+						startPoint: .topLeading,
+						endPoint: .bottomTrailing
+					),
+					lineWidth: 1
+				)
+		}
 		.overlay(linkBorder(.card, cornerRadius: 18))
 		.contentShape(Rectangle())
 		.onDrag {
@@ -59,11 +70,7 @@ struct LightCardView: View {
 			}
 		}
 		.onHover { hovering in
-			model.setHover(
-				hovering
-					? LinkTarget(device: device.name, kind: .card)
-					: nil
-			)
+			model.setCardHover(device.name, hovering: hovering)
 		}
 		.dropDestination(for: String.self) { items, _ in
 			guard let name = items.first else { return false }
@@ -155,10 +162,9 @@ struct LightCardView: View {
 				}
 				.overlay(linkBorder(.power, cornerRadius: 10).padding(-3))
 				.onHover { hovering in
-					model.setHover(
-						hovering
-							? LinkTarget(device: device.name, kind: .power)
-							: nil
+					model.setFieldHover(
+						LinkTarget(device: device.name, kind: .power),
+						hovering: hovering
 					)
 				}
 			}
@@ -206,10 +212,9 @@ struct LightCardView: View {
 		}
 		.overlay(linkBorder(.brightness, cornerRadius: 8))
 		.onHover { hovering in
-			model.setHover(
-				hovering
-					? LinkTarget(device: device.name, kind: .brightness)
-					: nil
+			model.setFieldHover(
+				LinkTarget(device: device.name, kind: .brightness),
+				hovering: hovering
 			)
 		}
 	}
@@ -260,10 +265,9 @@ struct LightCardView: View {
 		}
 		.overlay(linkBorder(.warmth, cornerRadius: 8))
 		.onHover { hovering in
-			model.setHover(
-				hovering
-					? LinkTarget(device: device.name, kind: .warmth)
-					: nil
+			model.setFieldHover(
+				LinkTarget(device: device.name, kind: .warmth),
+				hovering: hovering
 			)
 		}
 	}
@@ -313,23 +317,77 @@ struct LightCardView: View {
 				}
 			)
 			.onHover { hovering in
-				model.setHover(
-					hovering
-						? LinkTarget(device: device.name, kind: kind)
-						: nil
+				model.setFieldHover(
+					LinkTarget(device: device.name, kind: kind),
+					hovering: hovering
 				)
 			}
 	}
 
+	private var cardHighlight: Color? {
+		model.linkColor(for: LinkTarget(device: device.name, kind: .card))
+	}
+
+	private var cardSurface: some View {
+		ZStack {
+			RoundedRectangle(cornerRadius: 18, style: .continuous)
+				.fill(.ultraThinMaterial)
+			RoundedRectangle(cornerRadius: 18, style: .continuous)
+				.fill(
+					LinearGradient(
+						colors: [
+							cardHighlight ?? .white,
+							.white.opacity(0.04),
+							.clear,
+						],
+						startPoint: .topLeading,
+						endPoint: .bottomTrailing
+					)
+				)
+				.opacity(cardHighlight == nil ? 0.10 : 0.22)
+			RoundedRectangle(cornerRadius: 18, style: .continuous)
+				.fill(
+					LinearGradient(
+						colors: [
+							.white.opacity(0.16),
+							.clear,
+							.black.opacity(0.02),
+						],
+						startPoint: .top,
+						endPoint: .bottom
+					)
+				)
+		}
+	}
+
+	@ViewBuilder
 	private func linkBorder(_ kind: LinkKind, cornerRadius: CGFloat) -> some View {
-		RoundedRectangle(cornerRadius: cornerRadius)
-			.stroke(
-				model.linkColor(
-					for: LinkTarget(device: device.name, kind: kind)
-				) ?? .clear,
-				lineWidth: 2
-			)
-			.allowsHitTesting(false)
+		let target = LinkTarget(device: device.name, kind: kind)
+		if let color = model.linkColor(for: target) {
+			RoundedRectangle(cornerRadius: cornerRadius)
+				.fill(color.opacity(kind == .card ? 0.10 : 0.12))
+				.overlay {
+					RoundedRectangle(cornerRadius: cornerRadius)
+						.strokeBorder(
+							LinearGradient(
+								colors: [
+									.white.opacity(0.90),
+									color,
+									color.opacity(0.55),
+								],
+								startPoint: .topLeading,
+								endPoint: .bottomTrailing
+							),
+							lineWidth: kind == .card ? 2 : 1.5
+						)
+						.shadow(color: color.opacity(0.55), radius: 7)
+				}
+				.allowsHitTesting(false)
+		} else {
+			RoundedRectangle(cornerRadius: cornerRadius)
+				.fill(.clear)
+				.allowsHitTesting(false)
+		}
 	}
 
 	private var isEffectivelyOn: Bool {

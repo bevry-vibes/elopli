@@ -10,7 +10,7 @@ struct PulseRangeSlider: View {
     @State private var dragging: Thumb?
 
     private let thumbSize: CGFloat = 18
-    private let trackHeight: CGFloat = 8
+    private let trackHeight: CGFloat = 10
 
     private enum Thumb {
         case low
@@ -26,33 +26,55 @@ struct PulseRangeSlider: View {
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(.quaternary)
+                    .fill(.white.opacity(0.06))
                     .frame(height: trackHeight)
+                    .glassEffect(.regular, in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        .white.opacity(0.60),
+                                        .white.opacity(0.10),
+                                        .black.opacity(0.10),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 0.8
+                            )
+                    }
+                    .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
 
                 Capsule()
-                    .fill(color)
-                    .frame(width: max(0, peakX - lowX), height: trackHeight)
+                    .fill(
+                        LinearGradient(
+                            colors: [color.opacity(0.72), color.opacity(0.34)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: max(0, peakX - lowX), height: trackHeight - 2)
+                    .overlay { Capsule().glassSheen() }
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(.white.opacity(0.24), lineWidth: 0.6)
+                    }
+                    .shadow(color: color.opacity(0.18), radius: 4, y: 1)
                     .offset(x: lowX + thumbSize / 2)
 
-                Circle()
-                    .fill(.background)
-                    .overlay {
-                        Circle()
-                            .stroke(color, lineWidth: 2)
-                    }
-                    .frame(width: thumbSize, height: thumbSize)
-                    .offset(x: lowX)
+                GlassSliderThumb(
+                    size: thumbSize,
+                    tint: .white.opacity(0.22),
+                    ring: color,
+                    glow: false
+                )
+                .offset(x: lowX)
 
-                Circle()
-                    .fill(color)
-                    .overlay {
-                        Circle()
-                            .stroke(.black.opacity(0.22), lineWidth: 0.75)
-                    }
-                    .frame(width: thumbSize, height: thumbSize)
+                GlassSliderThumb(size: thumbSize, tint: color)
                     .offset(x: peakX)
             }
-            .frame(height: 24)
+            .frame(height: 26)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -83,7 +105,7 @@ struct PulseRangeSlider: View {
                     }
             )
         }
-        .frame(height: 24)
+        .frame(height: 26)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Pulse brightness range")
         .accessibilityValue("\(lowLabel) to \(peakLabel)")

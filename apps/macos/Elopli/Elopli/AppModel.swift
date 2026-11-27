@@ -102,6 +102,8 @@ final class AppModel: ObservableObject {
 	private var appliedRevision: UInt64 = 0
 	private var commitInFlight = false
 	private var refreshInFlight = false
+	private var hoveredCardName: String?
+	private var hoveredFieldTarget: LinkTarget?
 	private static let linkAccent = Color(red: 1.0, green: 0.0, blue: 1.0)
 
 	private struct LegacyLinkGroup: Codable {
@@ -499,8 +501,37 @@ final class AppModel: ObservableObject {
 		try? session?.moveDevice(name: name, onto: target)
 	}
 
-	func setHover(_ target: LinkTarget?) {
-		hoveredLink = target
+	func setCardHover(_ deviceName: String, hovering: Bool) {
+		if hovering {
+			hoveredCardName = deviceName
+		} else if hoveredCardName == deviceName {
+			hoveredCardName = nil
+			if hoveredFieldTarget?.device == deviceName {
+				hoveredFieldTarget = nil
+			}
+		}
+		refreshHover()
+	}
+
+	func setFieldHover(_ target: LinkTarget, hovering: Bool) {
+		if hovering {
+			hoveredFieldTarget = target
+		} else if hoveredFieldTarget == target {
+			hoveredFieldTarget = nil
+		}
+		refreshHover()
+	}
+
+	private func refreshHover() {
+		if let field = hoveredFieldTarget,
+			field.device == hoveredCardName
+		{
+			hoveredLink = field
+		} else if let card = hoveredCardName {
+			hoveredLink = LinkTarget(device: card, kind: .card)
+		} else {
+			hoveredLink = nil
+		}
 	}
 
 	func toggleLinkSelection(_ kind: LinkKind, device: LightDevice) {
@@ -544,6 +575,8 @@ final class AppModel: ObservableObject {
 	func resetLinkInteraction() {
 		commandDown = false
 		hoveredLink = nil
+		hoveredCardName = nil
+		hoveredFieldTarget = nil
 		selectedLinks.removeAll()
 		commitInFlight = false
 		try? session?.clearPendingLinks()

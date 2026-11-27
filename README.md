@@ -100,6 +100,7 @@ The Linux app is a native GTK4 tray panel with the same cards, linked borders, a
 - Hardware tooltip with firmware and serial number.
 - Automatic mDNS discovery: new lights are added at the bottom of the list, known lights adopt a changed address, and an offline light offers Remove.
 - Native macOS menu-bar icon with a **Monochrome Icon** option.
+- Frosted glass-style light cards and translucent glass sliders on macOS 26 or later.
 - Native Apple Shortcuts actions with a multi-select light picker and per-action icons.
 - Native Windows tray app with a dark and light theme, single instance, and Launch at Login.
 - Native Linux GTK4 tray panel with a dark and light theme, single instance, and XDG autostart.
@@ -162,7 +163,7 @@ Prior art that informed this:
 
 macOS app:
 
-- macOS 14 or later
+- macOS 26 or later
 - Xcode 27.2 or later
 - Rust 1.100
 - `xcodegen` 2.48 or later (`brew install xcodegen`)
