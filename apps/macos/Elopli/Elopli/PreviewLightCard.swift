@@ -33,11 +33,11 @@ struct PreviewLightCard: View {
 		CGSize(width: 0, height: -dragTranslation.height)
 	}
 
-	/// The lifted card tilts one way; the card under it tilts the other way to
-	/// show it is the ready drop target.
+	/// The lifted card tilts left; the card under it tilts the same way to show
+	/// it is the ready drop target.
 	private var tiltAngle: Angle {
 		if isDragging { return .degrees(-2) }
-		if dragRegistry.hoveredName == device.name { return .degrees(2) }
+		if dragRegistry.hoveredName == device.name { return .degrees(-2) }
 		return .zero
 	}
 
