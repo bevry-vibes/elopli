@@ -181,15 +181,14 @@ struct PreviewLightCard: View {
 						width: mouse.x - start.x,
 						height: mouse.y - start.y
 					)
-					// The card under the lifted card's centre becomes the target.
-					let centerY = cardFrame.midY + dragOffset.height
-					let hovered = dragRegistry.frames.first(where: { name, frame in
-						name != device.name
-							&& frame.minY <= centerY
-							&& centerY <= frame.maxY
-					})?.key
-					if dragRegistry.hoveredName != hovered {
-						dragRegistry.hoveredName = hovered
+					// The target is whatever card the pointer is over.
+					if let mouse = labMirrorGlobalMouse() {
+						let hovered = dragRegistry.frames.first(where: { name, frame in
+							name != device.name && frame.contains(mouse)
+						})?.key
+						if dragRegistry.hoveredName != hovered {
+							dragRegistry.hoveredName = hovered
+						}
 					}
 				}
 				RunLoop.main.add(timer, forMode: .common)

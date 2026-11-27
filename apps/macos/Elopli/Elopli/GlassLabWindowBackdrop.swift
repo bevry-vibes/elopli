@@ -40,6 +40,19 @@ func labMirrorLocalMouse() -> CGPoint? {
 	)
 }
 
+/// The screen pointer in the mirror's SwiftUI `.global` coordinate space, so it
+/// can be matched against `GeometryReader.frame(in: .global)` card frames.
+func labMirrorGlobalMouse() -> CGPoint? {
+	guard let window = labMirrorWindow(), let content = window.contentView
+	else { return nil }
+	let inWindow = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+	let inContent = content.convert(inWindow, from: nil)
+	return CGPoint(
+		x: inContent.x,
+		y: content.frame.height - inContent.y
+	)
+}
+
 /// Convert a SwiftUI top-left point in the mirror to screen coordinates
 /// (App Kit's bottom-left origin), for positioning the floating drag card.
 func labMirrorScreenPoint(_ local: CGPoint) -> CGPoint? {
