@@ -501,6 +501,20 @@ there is still weird hover effects on the sliders that aren't there in the norma
 
 i think it is that the hover states are missing things like sheen etc for the sliders, so they go back to flat in hover
 
+## Follow-up prompt
+
+What's the difference between highlights and sheens in practice, aren't they the same thing just with different shapes? ShellTerminals - combine them and just have more shapes
+
+rename link card fill, link field fill to something descriptive of the pattern not the use case
+
+> Drop the track's painted gradient opacity (or disable tint/sheen/highlight) so the glass layer actually shows.
+
+give me a control for that
+
+## Follow-up prompt
+
+the pickup animation still broken, not it the result doesn't follow the cursor at all - to be clear, it should work by - card is detached at its current pre-drag position, animates while catching up to the cursor, so a 2s tilt pickup animation will detach from its current position, tilt and catchup to the cursor in 2s - perhaps catchup can be quicker like 0.5s or something we can tweak
+
 ## Post-steering
 
 Full redesign (Recommended)

@@ -10,10 +10,10 @@ final class GlassLabSettings: ObservableObject {
 			glass: .ultraThinMaterial,
 			border: .bright,
 			borderStyle: .fine,
-			sheen: .softWash
+			sheen: .none
 		)
 		appearance.borderPreset = .productRim
-		appearance.sheenPreset = .productSheen
+		appearance.sheenPreset = .none
 		return appearance
 	}
 
@@ -90,6 +90,11 @@ final class GlassLabSettings: ObservableObject {
 	@Published var baseDragAnimation: GlassLabDragAnimation = .none
 	@Published var pickupDragAnimation: GlassLabDragAnimation = .lift
 	@Published var dropAnimation: GlassLabDropAnimation = .smooth
+	/// How long the detached card takes to catch up to the pointer.
+	@Published var dragCatchUp: Double = 0.5
+	/// Opacity of the colour gradient painted over the glass track. Lower it
+	/// to let the glass layer show through.
+	@Published var trackFillOpacity: Double = 0.78
 	@Published var backdrop: GlassLabBackdrop = .opaque
 	@Published var hoverEffect = GlassLabStateEffect.hover()
 	@Published var commandHoverEffect = GlassLabStateEffect.command()
@@ -116,6 +121,8 @@ final class GlassLabSettings: ObservableObject {
 		baseDragAnimation = fresh.baseDragAnimation
 		pickupDragAnimation = fresh.pickupDragAnimation
 		dropAnimation = fresh.dropAnimation
+		dragCatchUp = fresh.dragCatchUp
+		trackFillOpacity = fresh.trackFillOpacity
 		backdrop = fresh.backdrop
 	}
 }

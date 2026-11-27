@@ -55,6 +55,8 @@ struct GlassLabStylesFile: Codable {
 	var baseDragAnimation: String
 	var pickupDragAnimation: String
 	var dropAnimation: String
+	var dragCatchUp: Double
+	var trackFillOpacity: Double
 	var backdrop: String
 }
 
@@ -136,6 +138,8 @@ extension GlassLabSettings {
 			baseDragAnimation: baseDragAnimation.rawValue,
 			pickupDragAnimation: pickupDragAnimation.rawValue,
 			dropAnimation: dropAnimation.rawValue,
+			dragCatchUp: dragCatchUp,
+			trackFillOpacity: trackFillOpacity,
 			backdrop: backdrop.rawValue
 		)
 	}

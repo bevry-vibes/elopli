@@ -23,6 +23,8 @@ struct PreviewLightCard: View {
 	@State private var dragAppearanceSnapshot: GlassLabAppearance?
 	@State private var dragLifted = false
 	@State private var dragTranslation: CGSize = .zero
+	@State private var dragStart: CGPoint?
+	@State private var dragTimer: Timer?
 
 	@Namespace private var namespace
 
@@ -119,15 +121,36 @@ struct PreviewLightCard: View {
 				break
 			}
 		}
-		.gesture(
-			DragGesture(coordinateSpace: .global)
-				.onChanged { dragTranslation = $0.translation }
-				.onEnded { _ in
-					isDragging = false
-					dragLifted = false
-					dragTranslation = .zero
+		.onChange(of: isDragging) { _, dragging in
+			if dragging {
+				dragStart = labMirrorLocalMouse()
+				dragTimer?.invalidate()
+				dragTimer = Timer.scheduledTimer(
+					withTimeInterval: 1 / 60,
+					repeats: true
+				) { _ in
+					guard let start = dragStart,
+						let mouse = labMirrorLocalMouse()
+					else { return }
+					DispatchQueue.main.async {
+						dragTranslation = CGSize(
+							width: mouse.x - start.x,
+							height: mouse.y - start.y
+						)
+					}
 				}
-		)
+			} else {
+				dragTimer?.invalidate()
+				dragTimer = nil
+				dragStart = nil
+				dragLifted = false
+				dragTranslation = .zero
+			}
+		}
+		.onDisappear {
+			dragTimer?.invalidate()
+			dragTimer = nil
+		}
 		.zIndex(isDragging ? 100 : 0)
 		.overlay(alignment: .topLeading) {
 			if isDragging {
@@ -135,6 +158,10 @@ struct PreviewLightCard: View {
 					.offset(
 						x: dragTranslation.width,
 						y: dragTranslation.height
+					)
+					.animation(
+						.easeOut(duration: settings.dragCatchUp),
+						value: dragTranslation
 					)
 					.scaleEffect(
 						dragLifted ? settings.pickupDragAnimation.scale : 1
@@ -466,7 +493,8 @@ struct PreviewLightCard: View {
 				color: lightColor,
 				trackAppearance: activeTrackAppearance(for: .brightness),
 				thumbAppearance: activeThumbAppearance(for: .brightness),
-				isLightOn: isEffectivelyOn
+				isLightOn: isEffectivelyOn,
+				fillOpacity: settings.trackFillOpacity
 			)
 			Text("\(Int(brightness.rounded()))%")
 				.font(.caption.monospacedDigit())
@@ -496,7 +524,8 @@ struct PreviewLightCard: View {
 				value: $warmth,
 				color: lightColor,
 				trackAppearance: activeTrackAppearance(for: .warmth),
-				thumbAppearance: activeThumbAppearance(for: .warmth)
+				thumbAppearance: activeThumbAppearance(for: .warmth),
+				fillOpacity: settings.trackFillOpacity
 			)
 			Text("\(Int(warmth.rounded()))%")
 				.font(.caption.monospacedDigit())

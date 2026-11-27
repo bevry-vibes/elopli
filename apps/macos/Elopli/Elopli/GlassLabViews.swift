@@ -247,6 +247,31 @@ func labStatePreviewOverlay<S: Shape>(
 					warmth: warmth
 				).opacity(fillOpacity)
 			)
+		} else if appearance.highlight == .vertical {
+			shape.fill(
+				LinearGradient(
+					stops: [
+						.init(color: .white.opacity(0.16), location: 0),
+						.init(color: .clear, location: 0.6),
+						.init(color: .black.opacity(0.02), location: 1),
+					],
+					startPoint: .top,
+					endPoint: .bottom
+				)
+			)
+		} else if appearance.highlight == .radial {
+			shape.fill(
+				labRadialSheen(
+					size: 20,
+					tint: labHighlightColor(
+						appearance: appearance,
+						fallback: color,
+						warmth: warmth
+					),
+					intensity: appearance.highlightIntensity
+						* appearance.highlightOpacity
+				)
+			)
 		} else if appearance.highlight != .none {
 			shape.fill(
 				labHighlightColor(
@@ -405,6 +430,20 @@ private func labLinkCardWash<S: Shape>(
 			)
 		)
 		.opacity(0.22 * appearance.highlightOpacity)
+	} else if appearance.highlight == .linkCardFill {
+		// The third layer of the pattern: a restrained top-light/bottom-shade
+		// sheen, formerly the separate "product sheen" option.
+		shape.fill(
+			LinearGradient(
+				stops: [
+					.init(color: .white.opacity(0.16), location: 0),
+					.init(color: .clear, location: 0.6),
+					.init(color: .black.opacity(0.02), location: 1),
+				],
+				startPoint: .top,
+				endPoint: .bottom
+			)
+		)
 	}
 }
 
@@ -726,6 +765,30 @@ struct GlassLabSurface: ViewModifier {
 								fallback: resolvedTint
 							).opacity(fillOpacity)
 						)
+					} else if appearance.highlight == .vertical {
+						shape.fill(
+							LinearGradient(
+								stops: [
+									.init(color: .white.opacity(0.16), location: 0),
+									.init(color: .clear, location: 0.6),
+									.init(color: .black.opacity(0.02), location: 1),
+								],
+								startPoint: .top,
+								endPoint: .bottom
+							)
+						)
+					} else if appearance.highlight == .radial {
+						shape.fill(
+							labRadialSheen(
+								size: 20,
+								tint: labHighlightColor(
+									appearance: appearance,
+									fallback: resolvedTint
+								),
+								intensity: appearance.highlightIntensity
+									* appearance.highlightOpacity
+							)
+						)
 					} else if appearance.highlight != .none {
 						shape.fill(
 							LinearGradient(
@@ -858,6 +921,7 @@ struct GlassLabBrightnessSlider: View {
 	let trackAppearance: GlassLabAppearance
 	let thumbAppearance: GlassLabAppearance
 	var isLightOn = false
+	var fillOpacity: Double = 0.78
 
 	private let thumbSize: CGFloat = 17
 
@@ -902,7 +966,7 @@ struct GlassLabBrightnessSlider: View {
 							endPoint: .bottom
 						)
 					)
-					.opacity(0.78)
+					.opacity(fillOpacity)
 					if trackAppearance.sheen != .none {
 						track.fill(
 							labSheenGradient(
@@ -957,6 +1021,7 @@ struct GlassLabWarmthSlider: View {
 	let color: Color
 	let trackAppearance: GlassLabAppearance
 	let thumbAppearance: GlassLabAppearance
+	var fillOpacity: Double = 0.82
 
 	private let thumbSize: CGFloat = 17
 
@@ -991,7 +1056,7 @@ struct GlassLabWarmthSlider: View {
 								endPoint: .trailing
 							)
 						)
-						.opacity(0.82)
+						.opacity(fillOpacity)
 					if trackAppearance.sheen != .none {
 						Capsule().fill(
 							labSheenGradient(

@@ -143,6 +143,12 @@ Unchanged: Rust core/session, CLI, Windows/Linux apps, production card and slide
 - Base and pickup animations are now separate: the base animation applies only to the placeholder, the pickup animation only to the lifted card. The pickup transform is driven by a state flip after the drag preview appears so it can animate instead of jumping to its final value.
 - Plain hover no longer applies a state appearance at all. The product only changes link colour for selections and ⌘ hovers, so hovered cards, tracks and thumbs keep their base sheen, shadow and glow instead of falling back to a flat neutral state. The Hover panel is therefore intentionally inert in the mirror for plain hover, matching the product.
 
+## Combined wash and glass visibility
+
+- Highlight and sheen were one concept expressed twice, so they are now a single Wash control with more shapes: flat, diagonal, vertical, radial, and the composite product patterns. "Link card fill" and "Link field fill" were renamed to describe the pattern ("Flat + diagonal + vertical" and "Flat wash"), and the card's vertical sheen was folded into the composite so there is no duplicate layer.
+- Added a Track fill toolbar slider (default 0.78) that controls the opacity of the colour painted over the glass track, so lowering it lets the glass layer show. A Catch up slider (default 0.5 s) controls how quickly the detached card follows the pointer.
+- The lifted card is now a live view in the mirror rather than the static system drag image, so pickup scale and rotation animate visibly and the card chases the pointer. Drag state is cleaned up on release so the placeholder does not stay layered over the dropped card.
+
 ## Risks
 
 - Tint and interactivity are composed onto a single `Glass` value from independent switches, so every base style can be tinted and interactive together; the material layer is a separate backing.

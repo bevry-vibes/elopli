@@ -20,6 +20,22 @@ func labOpenWindow(
 	openWindow(id: id)
 }
 
+/// Screen pointer in the mirror window's SwiftUI (top-left) coordinates.
+/// `DragGesture` does not receive events while a native `.onDrag` session is
+/// active, so the lifted card tracks the pointer by sampling it instead.
+func labMirrorLocalMouse() -> CGPoint? {
+	let name = LabWindowRole.mirror.autosaveName
+	guard let window = NSApp.windows.first(where: { candidate in
+		candidate.identifier?.rawValue == name
+			|| candidate.frameAutosaveName == name
+	}) else { return nil }
+	let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+	return CGPoint(
+		x: point.x,
+		y: window.contentLayoutRect.height - point.y
+	)
+}
+
 enum LabWindowRole {
 	case main
 	case controls

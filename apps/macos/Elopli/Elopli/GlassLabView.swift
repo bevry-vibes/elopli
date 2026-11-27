@@ -100,6 +100,21 @@ struct GlassLabView: View {
 			}
 			.pickerStyle(.menu)
 			.frame(width: 180)
+			LabValueSlider(
+				label: "catch up",
+				value: $settings.dragCatchUp,
+				range: 0.05...2,
+				step: 0.05
+			)
+			.frame(width: 120)
+			LabValueSlider(
+				label: "track fill",
+				value: $settings.trackFillOpacity,
+				range: 0...1,
+				step: 0.05
+			)
+			.frame(width: 120)
+			.help("Opacity of the colour painted over the glass track. Lower it to let the glass show through.")
 			Picker("Backdrop", selection: $settings.backdrop) {
 				ForEach(GlassLabBackdrop.allCases) { item in
 					Text(item.title).tag(item)
@@ -246,7 +261,10 @@ extension GlassLabHighlight: LabControlOption {
 	// Colour variants moved to the explicit Colour dropdown; only shapes
 	// belong here.
 	static var shownCases: [GlassLabHighlight] {
-		[.none, .flat, .diagonal, .linkCardFill, .linkFieldFill]
+		[
+			.none, .flat, .diagonal, .vertical, .radial,
+			.linkCardFill, .linkFieldFill,
+		]
 	}
 }
 extension GlassLabSheen: LabControlOption {
@@ -506,7 +524,7 @@ struct AppearanceOptionControls: View {
 				)
 			}
 
-			Toggle("Highlight", isOn: highlightEnabled)
+			Toggle("Wash", isOn: highlightEnabled)
 			if appearance.highlight != .none {
 				LabPicker(title: "Preset", selection: Binding(
 					get: { appearance.highlightPreset },
@@ -521,13 +539,14 @@ struct AppearanceOptionControls: View {
 						appearance.highlightPreset = .custom
 					}
 				))
+					.help("Flat fill colours the whole shape. Diagonal and vertical wash light one edge and fade out. Flat + diagonal + vertical is the full product card pattern; Flat wash is the smaller field fill. Radial lights the top-left.")
 				LabPicker(title: "Colour", selection: Binding(
 					get: { appearance.highlightColor },
 					set: { appearance.highlightColor = $0
 						appearance.highlightPreset = .custom
 					}
 				))
-					.help("Automatic follows the wash shape: link fills use the link colour, plain fills use the light colour. Pick a colour here to override it.")
+					.help("Automatic follows the wash shape: patterned fills use the link colour, plain fills use the light colour. Pick a colour here to override it.")
 				LabValueSlider(
 					label: "opacity",
 					value: $appearance.highlightOpacity,
@@ -537,42 +556,6 @@ struct AppearanceOptionControls: View {
 				LabValueSlider(
 					label: "falloff",
 					value: $appearance.highlightIntensity,
-					range: 0...1,
-					step: 0.05
-				)
-			}
-
-			Toggle("Sheen", isOn: sheenEnabled)
-			if appearance.sheen != .none {
-				LabPicker(title: "Preset", selection: Binding(
-					get: { appearance.sheenPreset },
-					set: { preset in
-						preset.configure(&appearance, slot: .sheen)
-						appearance.sheenPreset = preset
-					}
-				))
-				LabPicker(title: "Shape", selection: Binding(
-					get: { appearance.sheen },
-					set: { appearance.sheen = $0
-						appearance.sheenPreset = .custom
-					}
-				))
-				LabPicker(title: "Colour", selection: Binding(
-					get: { appearance.sheenColor },
-					set: { appearance.sheenColor = $0
-						appearance.sheenPreset = .custom
-					}
-				))
-					.help("Automatic uses the light colour for the sheen. Pick a colour here to override it.")
-				LabValueSlider(
-					label: "opacity",
-					value: $appearance.sheenOpacity,
-					range: 0...1,
-					step: 0.05
-				)
-				LabValueSlider(
-					label: "falloff",
-					value: $appearance.sheenIntensity,
 					range: 0...1,
 					step: 0.05
 				)

@@ -520,6 +520,8 @@ enum GlassLabHighlight: String, CaseIterable, Identifiable {
 	case none
 	case flat
 	case diagonal
+	case vertical
+	case radial
 	case tintedWash
 	case link
 	case linkCardFill
@@ -537,12 +539,15 @@ enum GlassLabHighlight: String, CaseIterable, Identifiable {
 
 	var title: String {
 		switch self {
-		case .none: return "No highlight"
+		case .none: return "No wash"
 		case .flat: return "Flat fill"
 		case .diagonal: return "Diagonal wash"
+		case .vertical: return "Vertical wash"
+		case .radial: return "Radial wash"
 		case .tintedWash: return "Tinted wash"
-		case .linkCardFill: return "Link card fill"
-		case .linkFieldFill: return "Link field fill"
+		// Descriptive pattern names, not the product feature that uses them.
+		case .linkCardFill: return "Flat + diagonal + vertical"
+		case .linkFieldFill: return "Flat wash"
 		default: return "\(effectColor.title) highlight"
 		}
 	}
@@ -737,7 +742,7 @@ extension GlassLabStateEffect {
 			appearance.glow = .none
 			// LightCardView.cardSurface adds a vertical white/black sheen and
 			// a diagonal coloured wash above the flat link fill.
-			appearance.sheen = component.isCard ? .softWash : .none
+			appearance.sheen = .none
 			appearance.sheenColor = .automatic
 			appearance.sheenOpacity = 1
 			appearance.highlight = component.isCard
@@ -753,7 +758,7 @@ extension GlassLabStateEffect {
 			appearance.shadowPreset = .linkGlow
 			appearance.glowPreset = .none
 			appearance.highlightPreset = isGroupedAccent ? linkPreset : .custom
-			appearance.sheenPreset = component.isCard ? .productSheen : .none
+			appearance.sheenPreset = .none
 			effect.set(component, to: appearance)
 		}
 		return effect
@@ -783,13 +788,13 @@ extension GlassLabStateEffect {
 			appearance.borderStyle = .fine
 			appearance.shadow = .none
 			appearance.glow = .none
-			appearance.sheen = component.isCard ? .softWash : .none
+			appearance.sheen = .none
 			appearance.highlight = .none
 			appearance.borderPreset = component.isCard ? .productRim : .none
 			appearance.shadowPreset = .none
 			appearance.glowPreset = .none
 			appearance.highlightPreset = .none
-			appearance.sheenPreset = component.isCard ? .productSheen : .none
+			appearance.sheenPreset = .none
 			effect.set(component, to: appearance)
 		}
 		return effect
