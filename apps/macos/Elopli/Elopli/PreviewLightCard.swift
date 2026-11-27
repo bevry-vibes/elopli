@@ -21,10 +21,10 @@ struct PreviewLightCard: View {
 	/// Snapshot taken when the drag starts, so the drag image never re-renders
 	/// from model or settings changes while the pointer moves.
 	@State private var dragAppearanceSnapshot: GlassLabAppearance?
-	@State private var dragLifted = false
-	@State private var dragTranslation: CGSize = .zero
 	@State private var dragStart: CGPoint?
+	@State private var dragWindowOrigin: CGPoint?
 	@State private var dragTimer: Timer?
+	@State private var cardFrame: CGRect = .zero
 
 	@Namespace private var namespace
 
@@ -101,13 +101,28 @@ struct PreviewLightCard: View {
 		}
 		.onDrag({
 			dragAppearanceSnapshot = dragAppearance
-			dragTranslation = .zero
-			dragLifted = false
+			dragStart = NSEvent.mouseLocation
+			if let origin = labMirrorScreenPoint(
+				CGPoint(x: cardFrame.minX, y: cardFrame.maxY)
+			) {
+				dragWindowOrigin = origin
+				LabDragWindowController.shared.show(
+					AnyView(dragPreview),
+					at: origin,
+					size: CGSize(
+						width: 440,
+						height: max(160, cardFrame.height + 40)
+					),
+					scale: settings.pickupDragAnimation.scale,
+					rotation: settings.pickupDragAnimation.rotation,
+					animation: settings.pickupDragAnimation.animation
+				)
+			}
 			isDragging = true
 			return NSItemProvider(object: device.name as NSString)
 		}) {
-			// The system drag image is a static snapshot, so it cannot show an
-			// animated pickup. Hide it and render a live view below instead.
+			// The system drag image cannot animate and would clip at the window
+			// edge, so it is hidden in favour of the floating card window.
 			Color.clear.frame(width: 1, height: 1)
 		}
 		.onDragSessionUpdated { session in
@@ -116,71 +131,55 @@ struct PreviewLightCard: View {
 				isDragging = true
 			case .ended, .dataTransferCompleted:
 				isDragging = false
-				dragTranslation = .zero
+				LabDragWindowController.shared.hide()
+				dragTimer?.invalidate()
+				dragTimer = nil
+				dragStart = nil
 			default:
 				break
 			}
 		}
+		.background {
+			GeometryReader { geometry in
+				Color.clear
+					.onAppear { cardFrame = geometry.frame(in: .global) }
+					.onChange(of: geometry.frame(in: .global)) { _, frame in
+						cardFrame = frame
+					}
+			}
+		}
 		.onChange(of: isDragging) { _, dragging in
 			if dragging {
-				dragStart = labMirrorLocalMouse()
 				dragTimer?.invalidate()
 				dragTimer = Timer.scheduledTimer(
 					withTimeInterval: 1 / 60,
 					repeats: true
 				) { _ in
 					guard let start = dragStart,
-						let mouse = labMirrorLocalMouse()
+						let origin = dragWindowOrigin
 					else { return }
+					let mouse = NSEvent.mouseLocation
+					let target = CGPoint(
+						x: origin.x + mouse.x - start.x,
+						y: origin.y + mouse.y - start.y
+					)
 					DispatchQueue.main.async {
-						dragTranslation = CGSize(
-							width: mouse.x - start.x,
-							height: mouse.y - start.y
+						LabDragWindowController.shared.move(
+							to: target,
+							catchUp: settings.dragCatchUp
 						)
 					}
 				}
 			} else {
 				dragTimer?.invalidate()
 				dragTimer = nil
-				dragStart = nil
-				dragLifted = false
-				dragTranslation = .zero
+				LabDragWindowController.shared.hide()
 			}
 		}
 		.onDisappear {
 			dragTimer?.invalidate()
 			dragTimer = nil
-		}
-		.zIndex(isDragging ? 100 : 0)
-		.overlay(alignment: .topLeading) {
-			if isDragging {
-				dragPreview
-					.offset(
-						x: dragTranslation.width,
-						y: dragTranslation.height
-					)
-					.animation(
-						.easeOut(duration: settings.dragCatchUp),
-						value: dragTranslation
-					)
-					.scaleEffect(
-						dragLifted ? settings.pickupDragAnimation.scale : 1
-					)
-					.rotationEffect(
-						dragLifted
-							? settings.pickupDragAnimation.rotation : .zero
-					)
-					.animation(
-						settings.pickupDragAnimation.animation,
-						value: dragLifted
-					)
-					.allowsHitTesting(false)
-					.onAppear {
-						withAnimation(settings.pickupDragAnimation.animation) {
-							dragLifted = true
-						}
-					}
-			}
+			LabDragWindowController.shared.hide()
 		}
 		.onTapGesture {
 			model.reconcileCommandState()

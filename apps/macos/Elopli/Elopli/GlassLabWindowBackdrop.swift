@@ -20,20 +20,35 @@ func labOpenWindow(
 	openWindow(id: id)
 }
 
+func labMirrorWindow() -> NSWindow? {
+	let name = LabWindowRole.mirror.autosaveName
+	return NSApp.windows.first(where: { candidate in
+		candidate.identifier?.rawValue == name
+			|| candidate.frameAutosaveName == name
+	})
+}
+
 /// Screen pointer in the mirror window's SwiftUI (top-left) coordinates.
 /// `DragGesture` does not receive events while a native `.onDrag` session is
 /// active, so the lifted card tracks the pointer by sampling it instead.
 func labMirrorLocalMouse() -> CGPoint? {
-	let name = LabWindowRole.mirror.autosaveName
-	guard let window = NSApp.windows.first(where: { candidate in
-		candidate.identifier?.rawValue == name
-			|| candidate.frameAutosaveName == name
-	}) else { return nil }
+	guard let window = labMirrorWindow() else { return nil }
 	let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
 	return CGPoint(
 		x: point.x,
 		y: window.contentLayoutRect.height - point.y
 	)
+}
+
+/// Convert a SwiftUI top-left point in the mirror to screen coordinates
+/// (App Kit's bottom-left origin), for positioning the floating drag card.
+func labMirrorScreenPoint(_ local: CGPoint) -> CGPoint? {
+	guard let window = labMirrorWindow() else { return nil }
+	let point = NSPoint(
+		x: local.x,
+		y: window.contentLayoutRect.height - local.y
+	)
+	return window.convertPoint(toScreen: point)
 }
 
 enum LabWindowRole {
