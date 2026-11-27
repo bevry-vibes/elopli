@@ -161,6 +161,12 @@ Unchanged: Rust core/session, CLI, Windows/Linux apps, production card and slide
 - The floating window now follows the pointer directly instead of restarting a catch-up animation every frame, which had left it far behind the cursor.
 - Verified with `cliclick` after accessibility was granted: the card detaches at its original position, follows the pointer outside the mirror window, leaves a placeholder, and the floating window is removed on release.
 
+## Fixed pickup animation and automation notes
+
+- Removed the Base drag and Pickup drag dropdowns. The placeholder is static, and the lifted card uses a fixed builtin spring (`response 0.45`, `dampingFraction 0.35`) with a slight -2 degree tilt, starting at the card's original position and following the pointer within one second.
+- Added a subtle velocity-driven wobble using builtin springs: pointer speed feeds a small lean (max 0.45 degrees) and stretch (max 0.4%) on the lifted card. There is no builtin jello/velocity distortion, so this is a deliberately restrained approximation.
+- Added `robot.md`, referenced from `AGENTS.md`, recording the OpenCode desktop permission model, PATH setup, window discovery, `cliclick` drag commands, screen capture, recording frame extraction, and persisted-frame repair.
+
 ## Risks
 
 - Tint and interactivity are composed onto a single `Glass` value from independent switches, so every base style can be tinted and interactive together; the material layer is a separate backing.

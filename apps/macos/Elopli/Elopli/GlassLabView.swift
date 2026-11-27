@@ -79,20 +79,6 @@ struct GlassLabView: View {
 			}
 			.pickerStyle(.menu)
 			.frame(width: 220)
-			Picker("Base drag", selection: $settings.baseDragAnimation) {
-				ForEach(GlassLabDragAnimation.allCases) { item in
-					Text(item.title).tag(item)
-				}
-			}
-			.pickerStyle(.menu)
-			.frame(width: 160)
-			Picker("Pickup drag", selection: $settings.pickupDragAnimation) {
-				ForEach(GlassLabDragAnimation.allCases) { item in
-					Text(item.title).tag(item)
-				}
-			}
-			.pickerStyle(.menu)
-			.frame(width: 160)
 			Picker("Drop animation", selection: $settings.dropAnimation) {
 				ForEach(GlassLabDropAnimation.allCases) { item in
 					Text(item.title).tag(item)
