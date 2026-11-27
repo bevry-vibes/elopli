@@ -414,11 +414,6 @@ struct PreviewLightCard: View {
 			// vertical-only and the card scales down (a transform, not a
 			// reflow) so the cards around it stay visible.
 			cardWithAbility
-				// Rasterise the card (glass included) at its resting position,
-				// then offset/rotate/scale the baked result. This keeps the glass
-				// shape and backdrop stable during the drag instead of letting the
-				// glass effect re-render against whatever is behind the moving card.
-				.drawingGroup()
 				.offset(isDragging ? dragOffset : .zero)
 				.rotationEffect(tiltAngle)
 				.scaleEffect(isDragging ? 0.8 : 1)
