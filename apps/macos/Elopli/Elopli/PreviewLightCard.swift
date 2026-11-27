@@ -186,30 +186,12 @@ struct PreviewLightCard: View {
 		}
 		.padding(14)
 		.frame(maxWidth: .infinity, alignment: .leading)
-		// Scale/rotate the content here, and the glass shape in the surface, so
-		// both transform about the same centre. Transforming the whole card would
-		// leave the glass anchored to its untransformed bounds.
-		.scaleEffect(isDragging ? 0.8 : 1)
-		.rotationEffect(tiltAngle)
 		.modifier(
 			GlassLabSurface(
 				appearance: appearance,
 				cornerRadius: 18,
-				tint: lightColor,
-				glassScale: isDragging ? 0.8 : 1,
-				glassRotation: tiltAngle
+				tint: lightColor
 			)
-		)
-		// Animate after the surface modifier so the content transform and the
-		// glass shape change in the same transaction; otherwise the content
-		// springs while the glass jumps, which reads as tearing.
-		.animation(
-			.spring(response: 0.32, dampingFraction: 0.82),
-			value: isDragging
-		)
-		.animation(
-			.spring(response: 0.3, dampingFraction: 0.7),
-			value: dragRegistry.hoveredName
 		)
 	}
 
@@ -427,17 +409,26 @@ struct PreviewLightCard: View {
 				placeholderView
 					.allowsHitTesting(false)
 			}
-			// The actual card, not a clone. Transform a parent wrapper rather than
-			// the card content itself, so the glass surface scales and tilts with
-			// the card (the glass effect ignores a transform on its own host view).
-			ZStack {
-				cardWithAbility
-			}
-			.offset(isDragging ? dragOffset : .zero)
-			.animation(
-				.spring(response: 0.32, dampingFraction: 0.82),
-				value: isDragging
-			)
+			// The actual card, not a clone: it stays in the mirror window (whose
+			// glass is active) and simply moves with the pointer. The drag is
+			// vertical-only and the card scales down (a transform, not a
+			// reflow) so the cards around it stay visible.
+			cardWithAbility
+				// Flatten the card (including its glass) before tilting, so the
+				// glass highlight rotates with it instead of drifting off the
+				// sliders during the tilt.
+				.compositingGroup()
+				.offset(isDragging ? dragOffset : .zero)
+				.rotationEffect(tiltAngle)
+				.scaleEffect(isDragging ? 0.8 : 1)
+				.animation(
+					.spring(response: 0.32, dampingFraction: 0.82),
+					value: isDragging
+				)
+				.animation(
+					.spring(response: 0.3, dampingFraction: 0.7),
+					value: dragRegistry.hoveredName
+				)
 		}
 		.zIndex(isDragging ? 1 : 0)
 		.background {
