@@ -22,6 +22,7 @@ struct PreviewLightCard: View {
 	/// from model or settings changes while the pointer moves.
 	@State private var dragAppearanceSnapshot: GlassLabAppearance?
 	@State private var dragLifted = false
+	@State private var dragTranslation: CGSize = .zero
 
 	@Namespace private var namespace
 
@@ -98,11 +99,14 @@ struct PreviewLightCard: View {
 		}
 		.onDrag({
 			dragAppearanceSnapshot = dragAppearance
+			dragTranslation = .zero
 			dragLifted = false
 			isDragging = true
 			return NSItemProvider(object: device.name as NSString)
 		}) {
-			draggedRepresentation
+			// The system drag image is a static snapshot, so it cannot show an
+			// animated pickup. Hide it and render a live view below instead.
+			Color.clear.frame(width: 1, height: 1)
 		}
 		.onDragSessionUpdated { session in
 			switch session.phase {
@@ -110,8 +114,45 @@ struct PreviewLightCard: View {
 				isDragging = true
 			case .ended, .dataTransferCompleted:
 				isDragging = false
+				dragTranslation = .zero
 			default:
 				break
+			}
+		}
+		.gesture(
+			DragGesture(coordinateSpace: .global)
+				.onChanged { dragTranslation = $0.translation }
+				.onEnded { _ in
+					isDragging = false
+					dragLifted = false
+					dragTranslation = .zero
+				}
+		)
+		.zIndex(isDragging ? 100 : 0)
+		.overlay(alignment: .topLeading) {
+			if isDragging {
+				dragPreview
+					.offset(
+						x: dragTranslation.width,
+						y: dragTranslation.height
+					)
+					.scaleEffect(
+						dragLifted ? settings.pickupDragAnimation.scale : 1
+					)
+					.rotationEffect(
+						dragLifted
+							? settings.pickupDragAnimation.rotation : .zero
+					)
+					.animation(
+						settings.pickupDragAnimation.animation,
+						value: dragLifted
+					)
+					.allowsHitTesting(false)
+					.onAppear {
+						withAnimation(settings.pickupDragAnimation.animation) {
+							dragLifted = true
+						}
+					}
 			}
 		}
 		.onTapGesture {
@@ -195,11 +236,6 @@ struct PreviewLightCard: View {
 			}
 			.frame(height: 118)
 			.padding(14)
-	}
-
-	/// The picked-up item is always the full card.
-	private var draggedRepresentation: some View {
-		dragPreview
 	}
 
 	/// The lifted card keeps the card's own surface, border and wash – so a
@@ -318,19 +354,6 @@ struct PreviewLightCard: View {
 			)
 		)
 		.padding(20)
-		// Only the pickup transform belongs to the lifted card. It is driven
-		// by a state flip after the preview appears so the system can animate
-		// it rather than jumping straight to the final transform.
-		.scaleEffect(dragLifted ? settings.pickupDragAnimation.scale : 1)
-		.rotationEffect(
-			dragLifted ? settings.pickupDragAnimation.rotation : .zero
-		)
-		.animation(settings.pickupDragAnimation.animation, value: dragLifted)
-		.onAppear {
-			withAnimation(settings.pickupDragAnimation.animation) {
-				dragLifted = true
-			}
-		}
 	}
 	@ViewBuilder
 	var body: some View {

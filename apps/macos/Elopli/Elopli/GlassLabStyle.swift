@@ -397,12 +397,11 @@ enum GlassLabDragAnimation: String, CaseIterable, Identifiable {
 	var animation: Animation? {
 		switch self {
 		case .none: return nil
-		// Snappy, well-damped springs settle quickly instead of wobbling for
-		// seconds before the drag image takes over.
+		// Long enough to read clearly as an animation rather than a jump.
 		case .lift, .shrink, .tilt:
-			return .spring(response: 0.16, dampingFraction: 0.95)
+			return .easeInOut(duration: 2)
 		case .spring:
-			return .spring(response: 0.2, dampingFraction: 0.85)
+			return .spring(duration: 2)
 		}
 	}
 
