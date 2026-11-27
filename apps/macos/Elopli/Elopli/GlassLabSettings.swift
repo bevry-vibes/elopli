@@ -9,7 +9,7 @@ final class GlassLabSettings: ObservableObject {
 	/// values that never render.
 	@Published var overlayAppearance: GlassLabAppearance = {
 		var appearance = labLinkAppearance()
-		appearance.glass = .removed
+		appearance.applicable = false
 		return appearance
 	}()
 	private static func productCard() -> GlassLabAppearance {
@@ -92,7 +92,8 @@ final class GlassLabSettings: ObservableObject {
 	@Published var hoverEffect = GlassLabStateEffect.hover()
 	@Published var commandHoverEffect = GlassLabStateEffect.command()
 	@Published var commandClickEffect = GlassLabStateEffect.command()
-	@Published var groupedEffect = GlassLabStateEffect.grouped()
+	@Published var cardGroupedEffect = GlassLabStateEffect.cardGrouped()
+	@Published var fieldGroupedEffect = GlassLabStateEffect.fieldGrouped()
 
 	func reset() {
 		let fresh = GlassLabSettings()
@@ -106,7 +107,8 @@ final class GlassLabSettings: ObservableObject {
 		hoverEffect = fresh.hoverEffect
 		commandHoverEffect = fresh.commandHoverEffect
 		commandClickEffect = fresh.commandClickEffect
-		groupedEffect = fresh.groupedEffect
+		cardGroupedEffect = fresh.cardGroupedEffect
+		fieldGroupedEffect = fresh.fieldGroupedEffect
 		previewState = fresh.previewState
 		ability = fresh.ability
 		draggingMode = fresh.draggingMode

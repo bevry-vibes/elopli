@@ -6,7 +6,6 @@ import SwiftUI
 /// Mutually exclusive base treatments. Tint, interactivity, and layering are
 /// separate controls because they compose with any glass style.
 enum GlassLabGlass: String, CaseIterable, Identifiable {
-	case removed
 	case flat
 	case regular
 	case clear
@@ -19,7 +18,6 @@ enum GlassLabGlass: String, CaseIterable, Identifiable {
 
 	var title: String {
 		switch self {
-		case .removed: return "Removed (not present)"
 		case .flat: return "Flat fill"
 		case .regular: return "Regular glass"
 		case .clear: return "Clear glass"
@@ -530,6 +528,10 @@ enum GlassLabHighlight: String, CaseIterable, Identifiable {
 }
 
 struct GlassLabAppearance {
+	/// Whether this component is present in its state. Unchecking it hides the
+	/// panel's controls and makes the renderer fall back to the next relevant
+	/// state instead of drawing the component here.
+	var applicable = true
 	var glass: GlassLabGlass = .regular
 	var tint: GlassLabTint = .none
 	var border: GlassLabBorderColor = .none
@@ -594,7 +596,8 @@ enum GlassLabPreviewState: String, CaseIterable, Identifiable {
 	case hover
 	case commandHover
 	case commandClick
-	case grouped
+	case cardGrouped
+	case fieldGrouped
 
 	var id: String { rawValue }
 
@@ -604,7 +607,8 @@ enum GlassLabPreviewState: String, CaseIterable, Identifiable {
 		case .hover: return "Hover"
 		case .commandHover: return "⌘ Hover"
 		case .commandClick: return "⌘ Click"
-		case .grouped: return "Grouped"
+		case .cardGrouped: return "Card grouped"
+		case .fieldGrouped: return "Field grouped"
 		}
 	}
 }
@@ -732,12 +736,32 @@ extension GlassLabStateEffect {
 		return effect
 	}
 
-	static func grouped() -> GlassLabStateEffect {
-		styled(border: .magenta)
+	/// The grouped state is split by what is grouped, so a card group never
+	/// restyles its sliders or toggle. Each effect only marks its own
+	/// components applicable; the rest are `applicable = false`.
+	static func cardGrouped() -> GlassLabStateEffect {
+		stating(.magenta) { $0.isCard }
+	}
+
+	static func fieldGrouped() -> GlassLabStateEffect {
+		stating(.magenta) { !$0.isCard }
 	}
 
 	static func command() -> GlassLabStateEffect {
 		styled(border: .yellow)
+	}
+
+	private static func stating(
+		_ border: GlassLabBorderColor,
+		where include: (LabComponent) -> Bool
+	) -> GlassLabStateEffect {
+		var effect = styled(border: border)
+		for component in LabComponent.allCases {
+			var appearance = effect.appearance(for: component)
+			appearance.applicable = include(component)
+			effect.set(component, to: appearance)
+		}
+		return effect
 	}
 
 	/// Plain hover has no link colour in the product – `AppModel.linkColor`
@@ -751,7 +775,7 @@ extension GlassLabStateEffect {
 			appearance.tint = .none
 			appearance.glass = component.isCard ? .ultraThinMaterial : .regular
 			// The slider overlay is not present on plain hover.
-			if component == .overlay { appearance.glass = .removed }
+			if component == .overlay { appearance.applicable = false }
 			appearance.interactive =
 				component == .thumb || component == .thumbOn
 			appearance.border = component.isCard ? .bright : .none

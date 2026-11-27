@@ -30,16 +30,14 @@ struct GlassLabView: View {
 			guard CommandLine.arguments.contains("--lab-group-effect") else {
 				return
 			}
-			settings.previewState = .grouped
+			settings.previewState = .cardGrouped
 			for component in LabComponent.allCases {
-				var appearance = settings.groupedEffect.appearance(for: component)
-				appearance.border = .chromatic
-				appearance.glow = .strong
-				appearance.shadow = .tinted
-				appearance.shadowSize = 18
-				appearance.glowSize = 18
-				appearance.glowSpread = 10
-				settings.groupedEffect.set(component, to: appearance)
+				var card = settings.cardGroupedEffect.appearance(for: component)
+				Self.groupEffect(&card)
+				settings.cardGroupedEffect.set(component, to: card)
+				var field = settings.fieldGroupedEffect.appearance(for: component)
+				Self.groupEffect(&field)
+				settings.fieldGroupedEffect.set(component, to: field)
 			}
 		}
 		.onAppear {
@@ -116,7 +114,8 @@ struct GlassLabView: View {
 			EffectColumn(
 				title: "Enabled Card",
 				base: $settings.enabledCardAppearance,
-				grouped: $settings.groupedEffect.enabledCard,
+				cardGrouped: $settings.cardGroupedEffect.enabledCard,
+				fieldGrouped: $settings.fieldGroupedEffect.enabledCard,
 				hover: $settings.hoverEffect.enabledCard,
 				commandHover: $settings.commandHoverEffect.enabledCard,
 				commandClick: $settings.commandClickEffect.enabledCard,
@@ -125,7 +124,8 @@ struct GlassLabView: View {
 			EffectColumn(
 				title: "Disabled Card",
 				base: $settings.disabledCardAppearance,
-				grouped: $settings.groupedEffect.disabledCard,
+				cardGrouped: $settings.cardGroupedEffect.disabledCard,
+				fieldGrouped: $settings.fieldGroupedEffect.disabledCard,
 				hover: $settings.hoverEffect.disabledCard,
 				commandHover: $settings.commandHoverEffect.disabledCard,
 				commandClick: $settings.commandClickEffect.disabledCard,
@@ -134,7 +134,8 @@ struct GlassLabView: View {
 			EffectColumn(
 				title: "Slider track",
 				base: $settings.trackAppearance,
-				grouped: $settings.groupedEffect.track,
+				cardGrouped: $settings.cardGroupedEffect.track,
+				fieldGrouped: $settings.fieldGroupedEffect.track,
 				hover: $settings.hoverEffect.track,
 				commandHover: $settings.commandHoverEffect.track,
 				commandClick: $settings.commandClickEffect.track,
@@ -143,7 +144,8 @@ struct GlassLabView: View {
 			EffectColumn(
 				title: "Slider button",
 				base: $settings.thumbAppearance,
-				grouped: $settings.groupedEffect.thumb,
+				cardGrouped: $settings.cardGroupedEffect.thumb,
+				fieldGrouped: $settings.fieldGroupedEffect.thumb,
 				hover: $settings.hoverEffect.thumb,
 				commandHover: $settings.commandHoverEffect.thumb,
 				commandClick: $settings.commandClickEffect.thumb,
@@ -152,7 +154,8 @@ struct GlassLabView: View {
 			EffectColumn(
 				title: "Slider button light on",
 				base: $settings.thumbOnAppearance,
-				grouped: $settings.groupedEffect.thumbOn,
+				cardGrouped: $settings.cardGroupedEffect.thumbOn,
+				fieldGrouped: $settings.fieldGroupedEffect.thumbOn,
 				hover: $settings.hoverEffect.thumbOn,
 				commandHover: $settings.commandHoverEffect.thumbOn,
 				commandClick: $settings.commandClickEffect.thumbOn,
@@ -161,7 +164,8 @@ struct GlassLabView: View {
 			EffectColumn(
 				title: "Toggle button",
 				base: $settings.toggleAppearance,
-				grouped: $settings.groupedEffect.toggle,
+				cardGrouped: $settings.cardGroupedEffect.toggle,
+				fieldGrouped: $settings.fieldGroupedEffect.toggle,
 				hover: $settings.hoverEffect.toggle,
 				commandHover: $settings.commandHoverEffect.toggle,
 				commandClick: $settings.commandClickEffect.toggle,
@@ -170,13 +174,23 @@ struct GlassLabView: View {
 			EffectColumn(
 				title: "Slider overlay",
 				base: $settings.overlayAppearance,
-				grouped: $settings.groupedEffect.overlay,
+				cardGrouped: $settings.cardGroupedEffect.overlay,
+				fieldGrouped: $settings.fieldGroupedEffect.overlay,
 				hover: $settings.hoverEffect.overlay,
 				commandHover: $settings.commandHoverEffect.overlay,
 				commandClick: $settings.commandClickEffect.overlay,
 				previewState: settings.previewState
 			)
 		}
+	}
+
+	private static func groupEffect(_ appearance: inout GlassLabAppearance) {
+		appearance.border = .chromatic
+		appearance.glow = .strong
+		appearance.shadow = .tinted
+		appearance.shadowSize = 18
+		appearance.glowSize = 18
+		appearance.glowSpread = 10
 	}
 
 }
@@ -334,6 +348,8 @@ struct AppearanceOptionControls: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 6) {
+			Toggle("Applicable", isOn: $appearance.applicable)
+			if appearance.applicable {
 			LabPicker(title: "Glass", selection: $appearance.glass)
 				.help("Fills the card surface, slider track and thumb. The slider overlay itself uses only the border, wash, shadow and glow controls below — not this fill.")
 			if showsTint {
@@ -523,6 +539,7 @@ struct AppearanceOptionControls: View {
 					step: 0.05
 				)
 			}
+			}
 		}
 	}
 }
@@ -571,7 +588,8 @@ struct StateEffectPanel: View {
 struct EffectColumn: View {
 	let title: String
 	@Binding var base: GlassLabAppearance
-	@Binding var grouped: GlassLabAppearance
+	@Binding var cardGrouped: GlassLabAppearance
+	@Binding var fieldGrouped: GlassLabAppearance
 	@Binding var hover: GlassLabAppearance
 	@Binding var commandHover: GlassLabAppearance
 	@Binding var commandClick: GlassLabAppearance
@@ -594,8 +612,16 @@ struct EffectColumn: View {
 				title: "\(title) — ⌘ click",
 				appearance: $commandClick
 			)
-		case .grouped:
-			StateEffectPanel(title: "\(title) — grouped", appearance: $grouped)
+		case .cardGrouped:
+			StateEffectPanel(
+				title: "\(title) — card grouped",
+				appearance: $cardGrouped
+			)
+		case .fieldGrouped:
+			StateEffectPanel(
+				title: "\(title) — field grouped",
+				appearance: $fieldGrouped
+			)
 		}
 	}
 

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 struct LabAppearanceRecord: Codable {
+	var applicable: Bool
 	var glass: String
 	var tint: String
 	var border: String
@@ -60,6 +61,7 @@ struct GlassLabStylesFile: Codable {
 extension GlassLabAppearance {
 	var record: LabAppearanceRecord {
 		LabAppearanceRecord(
+			applicable: applicable,
 			glass: glass.rawValue,
 			tint: tint.rawValue,
 			border: border.rawValue,
@@ -105,7 +107,8 @@ extension GlassLabSettings {
 			"hover": hoverEffect,
 			"commandHover": commandHoverEffect,
 			"commandClick": commandClickEffect,
-			"grouped": groupedEffect,
+			"cardGrouped": cardGroupedEffect,
+			"fieldGrouped": fieldGroupedEffect,
 		]
 		var states: [String: [String: LabAppearanceRecord]] = [:]
 		for (name, effect) in stateEffects {

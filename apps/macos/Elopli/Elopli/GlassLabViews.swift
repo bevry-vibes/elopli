@@ -39,8 +39,6 @@ func labGlassBacking<S: Shape>(
 ) -> some View {
 	let paletteTint = forcedTint ?? appearance.glassTintColor(fallback: tint)
 	switch appearance.glass {
-	case .removed:
-		EmptyView()
 	case .flat:
 		shape.fill(Color.white.opacity(0.07))
 	case .regular, .clear:
@@ -239,10 +237,7 @@ func labStatePreviewOverlay<S: Shape>(
 	appearance: GlassLabAppearance,
 	warmth: Color
 ) -> some View {
-	if appearance.glass == .removed {
-		EmptyView()
-	} else {
-		ZStack {
+	ZStack {
 		labSheenLayer(shape, appearance: appearance, tint: color, warmth: warmth)
 		if let fillOpacity = labLinkFillOpacity(appearance) {
 			shape.fill(
@@ -314,7 +309,6 @@ func labStatePreviewOverlay<S: Shape>(
 		warmth: warmth
 	)
 	.allowsHitTesting(false)
-	}
 }
 
 @ViewBuilder

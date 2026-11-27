@@ -47,11 +47,52 @@ struct PreviewLightCard: View {
 		model.commandDown || NSEvent.modifierFlags.contains(.command)
 	}
 
+	/// The grouped colour used for any grouped component.
+	private var groupedColor: Color {
+		Color(red: 1, green: 0, blue: 1).opacity(0.55)
+	}
+
+	private var isFieldGrouped: Bool {
+		[LinkKind.brightness, .warmth, .power].contains {
+			model.isLinked(LinkTarget(device: device.name, kind: $0))
+		}
+	}
+
+	/// The appearance for a component in the current interaction. Grouped states
+	/// win, then ⌘-click, then ⌘-hover; each is skipped when the component is not
+	/// applicable there, so a grouped card only restyles what it should.
+	private func appearance(
+		for component: LabComponent,
+		kind: LinkKind
+	) -> (GlassLabAppearance, Color)? {
+		if model.isInCardGroup(device.name) {
+			let candidate = settings.cardGroupedEffect.appearance(for: component)
+			if candidate.applicable { return (candidate, groupedColor) }
+		}
+		if isFieldGrouped {
+			let candidate = settings.fieldGroupedEffect.appearance(for: component)
+			if candidate.applicable { return (candidate, groupedColor) }
+		}
+		let target = linkTarget(for: kind)
+		if model.linkColor(for: target) == .yellow {
+			let candidate = settings.commandClickEffect.appearance(for: component)
+			if candidate.applicable { return (candidate, .yellow) }
+		}
+		if model.commandDown, model.hoveredLink == target {
+			let candidate = settings.commandHoverEffect.appearance(for: component)
+			if candidate.applicable {
+				return (candidate, .yellow.opacity(0.85))
+			}
+		}
+		return nil
+	}
+
 	private var activeCardAppearance: GlassLabAppearance {
-		if let state = linkState(for: .card)?.0 {
-			return state.appearance(
-				for: isEffectivelyOn ? .enabledCard : .disabledCard
-			)
+		if let (appearance, _) = appearance(
+			for: isEffectivelyOn ? .enabledCard : .disabledCard,
+			kind: .card
+		) {
+			return appearance
 		}
 		return isEffectivelyOn
 			? settings.enabledCardAppearance
@@ -59,15 +100,18 @@ struct PreviewLightCard: View {
 	}
 
 	private func activeTrackAppearance(for kind: LinkKind) -> GlassLabAppearance {
-		if let state = linkState(for: kind)?.0 {
-			return state.appearance(for: .track)
+		if let (appearance, _) = appearance(for: .track, kind: kind) {
+			return appearance
 		}
 		return settings.trackAppearance
 	}
 
 	private func activeThumbAppearance(for kind: LinkKind) -> GlassLabAppearance {
-		if let state = linkState(for: kind)?.0 {
-			return state.appearance(for: isEffectivelyOn ? .thumbOn : .thumb)
+		if let (appearance, _) = appearance(
+			for: isEffectivelyOn ? .thumbOn : .thumb,
+			kind: kind
+		) {
+			return appearance
 		}
 		return isEffectivelyOn
 			? settings.thumbOnAppearance
@@ -410,11 +454,11 @@ struct PreviewLightCard: View {
 				if linkActive { linkTapOverlay(.power) }
 			}
 			.overlay {
-				if let effect = linkState(for: .power)?.0 {
+				if let (appearance, color) = appearance(for: .overlay, kind: .power) {
 					labStatePreviewOverlay(
 						RoundedRectangle(cornerRadius: 10),
-						color: Color(red: 1, green: 0, blue: 1).opacity(0.55),
-						appearance: effect.overlay,
+						color: color,
+						appearance: appearance,
 						warmth: lightColor
 					)
 				}
@@ -548,51 +592,19 @@ struct PreviewLightCard: View {
 		LinkTarget(device: device.name, kind: kind)
 	}
 
-	/// The mirror follows the real model: grouped lights and selected or
-	/// ⌘-hovered links get a state style. Plain hover gets none — the product
-	/// changes no card, track or thumb styling on hover, so those keep their
-	/// base appearances. The panels' Show switches are preview-only.
-	private func linkState(for kind: LinkKind) -> (GlassLabStateEffect, Color)? {
-		let target = linkTarget(for: kind)
-		let color = model.linkColor(for: target)
-		if color == .yellow {
-			return (settings.commandClickEffect, .yellow)
-		}
-		// A grouped card styles every component (track, thumb, toggle, overlay)
-		// with the grouped state, even though `AppModel.isLinked` reports the
-		// individual fields as not separately linked (the group is card-level).
-		if model.isInCardGroup(device.name) {
-			return (
-				settings.groupedEffect,
-				model.linkColor(for: LinkTarget(device: device.name, kind: .card))
-					?? Color(red: 1, green: 0, blue: 1).opacity(0.55)
-			)
-		}
-		if model.isLinked(target) {
-			return (
-				settings.groupedEffect,
-				color ?? Color(red: 1, green: 0, blue: 1).opacity(0.55)
-			)
-		}
-		if model.commandDown, model.hoveredLink == target {
-			return (settings.commandHoverEffect, .yellow.opacity(0.85))
-		}
-		return nil
-	}
-
 	@ViewBuilder
 	private func mirrorLinkEffect(
 		_ kind: LinkKind,
 		cornerRadius: CGFloat
 	) -> some View {
-		if let state = linkState(for: kind) {
+		if let (appearance, color) = appearance(for: .overlay, kind: kind) {
 			labStatePreviewOverlay(
 				RoundedRectangle(
 					cornerRadius: cornerRadius,
 					style: .continuous
 				),
-				color: state.1,
-				appearance: state.0.overlay,
+				color: color,
+				appearance: appearance,
 				warmth: lightColor
 			)
 		}
