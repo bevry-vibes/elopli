@@ -482,7 +482,7 @@ struct PreviewLightCard: View {
 				if linkActive { linkTapOverlay(.power) }
 			}
 			.overlay {
-				if let (appearance, color) = appearance(for: .overlay, kind: .power) {
+				if let (appearance, color) = appearance(for: .toggle, kind: .power) {
 					labStatePreviewOverlay(
 						RoundedRectangle(cornerRadius: 10),
 						color: color,
