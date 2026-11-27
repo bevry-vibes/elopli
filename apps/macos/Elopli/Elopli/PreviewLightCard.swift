@@ -190,7 +190,9 @@ struct PreviewLightCard: View {
 			GlassLabSurface(
 				appearance: appearance,
 				cornerRadius: 18,
-				tint: lightColor
+				tint: lightColor,
+				glassScale: isDragging ? 0.8 : 1,
+				glassRotation: tiltAngle
 			)
 		)
 	}

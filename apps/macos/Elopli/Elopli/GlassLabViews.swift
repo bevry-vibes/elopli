@@ -718,6 +718,11 @@ struct GlassLabSurface: ViewModifier {
 	let appearance: GlassLabAppearance
 	let cornerRadius: CGFloat
 	let tint: Color
+	/// Scale and rotation applied to the glass shape itself. The glass effect is
+	/// anchored to its layout bounds, so a render transform on the card would not
+	/// move it; transforming the shape keeps the glass with the content.
+	var glassScale: CGFloat = 1
+	var glassRotation: Angle = .zero
 
 	private var resolvedTint: Color {
 		appearance.tintColor(fallback: tint)
@@ -728,13 +733,20 @@ struct GlassLabSurface: ViewModifier {
 			cornerRadius: cornerRadius,
 			style: .continuous
 		)
+		// The glass effect is anchored to the shape's layout bounds, so it does
+		// not follow a render transform on the card. Transform the shape so the
+		// glass stays with the scaled/tilted content. The border keeps the
+		// unscaled shape because it rides the card's render transform instead.
+		let glassShape = shape
+			.scale(glassScale)
+			.rotation(glassRotation)
 		content
 			.background {
 				// The shadow belongs to the surface only. Applying it to the
 				// whole card would also shadow the sliders inside it.
 				ZStack {
 					if appearance.glow == .soft || appearance.glow == .strong {
-						shape.fill(
+						glassShape.fill(
 							(appearance.glowColor == .automatic
 								? resolvedTint
 								: appearance.glowColor.resolved(
@@ -754,19 +766,19 @@ struct GlassLabSurface: ViewModifier {
 						.offset(x: appearance.glowX, y: appearance.glowY)
 					}
 					labGlassBacking(
-						shape,
+						glassShape,
 						appearance: appearance,
 						tint: resolvedTint
 					)
 					if let fillOpacity = labLinkFillOpacity(appearance) {
-						shape.fill(
+						glassShape.fill(
 							labHighlightColor(
 								appearance: appearance,
 								fallback: resolvedTint
 							).opacity(fillOpacity)
 						)
 					} else if appearance.highlight == .vertical {
-						shape.fill(
+						glassShape.fill(
 							LinearGradient(
 								stops: [
 									.init(color: .white.opacity(0.16), location: 0),
@@ -778,7 +790,7 @@ struct GlassLabSurface: ViewModifier {
 							)
 						)
 					} else if appearance.highlight == .radial {
-						shape.fill(
+						glassShape.fill(
 							labRadialSheen(
 								size: 20,
 								tint: labHighlightColor(
@@ -790,7 +802,7 @@ struct GlassLabSurface: ViewModifier {
 							)
 						)
 					} else if appearance.highlight != .none {
-						shape.fill(
+						glassShape.fill(
 							LinearGradient(
 								colors: [
 									labHighlightColor(
@@ -813,11 +825,11 @@ struct GlassLabSurface: ViewModifier {
 						)
 					}
 					labLinkCardWash(
-						shape,
+						glassShape,
 						appearance: appearance,
 						tint: resolvedTint
 					)
-					labSheenLayer(shape, appearance: appearance, tint: resolvedTint)
+					labSheenLayer(glassShape, appearance: appearance, tint: resolvedTint)
 				}
 				.labShadow(
 					appearance.shadow == .linkGlow ? .none : appearance.shadow,
