@@ -155,6 +155,12 @@ Unchanged: Rust core/session, CLI, Windows/Linux apps, production card and slide
 - The lifted card is hosted in a borderless floating window, so it is no longer clipped by the mirror window when dragged past its edge. Its screen origin is converted from the card's frame in the mirror's coordinate space.
 - Pickup scale/rotation animate on the floating card while the window follows the pointer with the configurable catch-up duration.
 
+## Verified drag fix
+
+- The lifted card's screen origin was being computed from a zero frame because the card's measuring `GeometryReader` was missing, and the floating window was positioned with the wrong coordinate conversion. Both are fixed: the card frame is captured in the global space and converted through the mirror's content view.
+- The floating window now follows the pointer directly instead of restarting a catch-up animation every frame, which had left it far behind the cursor.
+- Verified with `cliclick` after accessibility was granted: the card detaches at its original position, follows the pointer outside the mirror window, leaves a placeholder, and the floating window is removed on release.
+
 ## Risks
 
 - Tint and interactivity are composed onto a single `Glass` value from independent switches, so every base style can be tinted and interactive together; the material layer is a separate backing.

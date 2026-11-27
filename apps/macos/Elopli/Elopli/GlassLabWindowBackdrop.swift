@@ -43,12 +43,16 @@ func labMirrorLocalMouse() -> CGPoint? {
 /// Convert a SwiftUI top-left point in the mirror to screen coordinates
 /// (App Kit's bottom-left origin), for positioning the floating drag card.
 func labMirrorScreenPoint(_ local: CGPoint) -> CGPoint? {
-	guard let window = labMirrorWindow() else { return nil }
-	let point = NSPoint(
-		x: local.x,
-		y: window.contentLayoutRect.height - local.y
+	guard let window = labMirrorWindow(),
+		let content = window.contentView
+	else { return nil }
+	// SwiftUI uses a top-left origin; NSView uses bottom-left. Convert through
+	// the content view so the title-bar offset is accounted for.
+	let inWindow = content.convert(
+		NSPoint(x: local.x, y: content.frame.height - local.y),
+		to: nil
 	)
-	return window.convertPoint(toScreen: point)
+	return window.convertPoint(toScreen: inWindow)
 }
 
 enum LabWindowRole {

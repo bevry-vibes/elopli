@@ -55,11 +55,7 @@ final class LabDragWindowController {
 
 	func move(to origin: CGPoint, catchUp: Double) {
 		guard let window else { return }
-		NSAnimationContext.runAnimationGroup { context in
-			context.duration = catchUp
-			context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-			window.animator().setFrameOrigin(origin)
-		}
+		window.setFrameOrigin(origin)
 	}
 
 	func hide() {
