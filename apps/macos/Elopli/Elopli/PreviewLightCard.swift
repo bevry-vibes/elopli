@@ -26,6 +26,7 @@ struct PreviewLightCard: View {
 	@State private var dragTimer: Timer?
 	@State private var dragToken: UUID?
 	@State private var isEndingDrag = false
+	@State private var dragStartedAt: Date?
 	@State private var dragTranslation: CGSize = .zero
 	@State private var cardFrame: CGRect = .zero
 
@@ -73,7 +74,18 @@ struct PreviewLightCard: View {
 	}
 
 	private func beginDrag() {
-		guard !isDragging else { return }
+		// A previous drag may still be settling when this one starts. Clear it
+		// immediately instead of skipping the new pickup.
+		if isDragging {
+			dragTimer?.invalidate()
+			dragTimer = nil
+			LabDragWindowController.shared.hide()
+			isDragging = false
+			isEndingDrag = false
+			dragToken = nil
+			dragTranslation = .zero
+		}
+		dragStartedAt = Date()
 		isEndingDrag = false
 		dragAppearanceSnapshot = dragAppearance
 		dragStart = NSEvent.mouseLocation
@@ -138,6 +150,7 @@ struct PreviewLightCard: View {
 			) {
 				self.isDragging = false
 				self.isEndingDrag = false
+				self.dragStartedAt = nil
 				self.dragToken = nil
 				self.dragTranslation = .zero
 			}
@@ -145,6 +158,7 @@ struct PreviewLightCard: View {
 			LabDragWindowController.shared.hide()
 			isDragging = false
 			isEndingDrag = false
+			dragStartedAt = nil
 			dragTranslation = .zero
 		}
 	}
@@ -213,7 +227,13 @@ struct PreviewLightCard: View {
 					repeats: true
 				) { _ in
 					// A cancelled native drag may never report an end phase.
-					// Release of the mouse button is the reliable signal.
+					// Release of the mouse button is the reliable signal, but
+					// allow a moment for the press to register at pickup.
+					if let startedAt = dragStartedAt,
+						Date().timeIntervalSince(startedAt) < 0.2
+					{
+						return
+					}
 					guard NSEvent.pressedMouseButtons & 1 != 0 else {
 						DispatchQueue.main.async { self.endDrag() }
 						return
@@ -447,6 +467,13 @@ struct PreviewLightCard: View {
 				tint: lightColor
 			)
 		)
+		// The floating window has no window content behind it, so glass with a
+		// Clear style has nothing to sample. An opaque backing gives it the
+		// same white backdrop the card has in the mirror.
+		.background {
+			RoundedRectangle(cornerRadius: 18, style: .continuous)
+				.fill(Color(nsColor: .windowBackgroundColor))
+		}
 		.padding(20)
 	}
 	@ViewBuilder
