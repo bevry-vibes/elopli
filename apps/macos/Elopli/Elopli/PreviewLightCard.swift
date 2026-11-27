@@ -100,18 +100,20 @@ struct PreviewLightCard: View {
 			for: isEffectivelyOn ? .enabledCard : .disabledCard,
 			kind: .card
 		) {
-			return appearance
+			return dragSafe(appearance)
 		}
-		return isEffectivelyOn
-			? settings.enabledCardAppearance
-			: settings.disabledCardAppearance
+		return dragSafe(
+			isEffectivelyOn
+				? settings.enabledCardAppearance
+				: settings.disabledCardAppearance
+		)
 	}
 
 	private func activeTrackAppearance(for kind: LinkKind) -> GlassLabAppearance {
 		if let (appearance, _) = appearance(for: .track, kind: kind) {
-			return appearance
+			return dragSafe(appearance)
 		}
-		return settings.trackAppearance
+		return dragSafe(settings.trackAppearance)
 	}
 
 	private func activeThumbAppearance(for kind: LinkKind) -> GlassLabAppearance {
@@ -119,11 +121,25 @@ struct PreviewLightCard: View {
 			for: isEffectivelyOn ? .thumbOn : .thumb,
 			kind: kind
 		) {
-			return appearance
+			return dragSafe(appearance)
 		}
-		return isEffectivelyOn
-			? settings.thumbOnAppearance
-			: settings.thumbAppearance
+		return dragSafe(
+			isEffectivelyOn
+				? settings.thumbOnAppearance
+				: settings.thumbAppearance
+		)
+	}
+
+	/// The macOS 26 glass effect does not scale or tilt cleanly (its surface
+	/// stays full size and exposes its glow), so while the card is lifted render
+	/// regular/clear glass as its material equivalent. It returns to glass on drop.
+	private func dragSafe(_ appearance: GlassLabAppearance) -> GlassLabAppearance {
+		guard isDragging,
+			appearance.glass == .regular || appearance.glass == .clear
+		else { return appearance }
+		var result = appearance
+		result.glass = .ultraThinMaterial
+		return result
 	}
 
 	init(model: AppModel, settings: GlassLabSettings, device: LightDevice) {
