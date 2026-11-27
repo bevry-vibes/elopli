@@ -186,11 +186,26 @@ struct PreviewLightCard: View {
 		}
 		.padding(14)
 		.frame(maxWidth: .infinity, alignment: .leading)
+		// Scale/rotate the content here, and the glass shape in the surface, so
+		// both transform about the same centre. Transforming the whole card would
+		// leave the glass anchored to its untransformed bounds.
+		.scaleEffect(isDragging ? 0.8 : 1)
+		.rotationEffect(tiltAngle)
+		.animation(
+			.spring(response: 0.32, dampingFraction: 0.82),
+			value: isDragging
+		)
+		.animation(
+			.spring(response: 0.3, dampingFraction: 0.7),
+			value: dragRegistry.hoveredName
+		)
 		.modifier(
 			GlassLabSurface(
 				appearance: appearance,
 				cornerRadius: 18,
-				tint: lightColor
+				tint: lightColor,
+				glassScale: isDragging ? 0.8 : 1,
+				glassRotation: tiltAngle
 			)
 		)
 	}
@@ -415,19 +430,10 @@ struct PreviewLightCard: View {
 			ZStack {
 				cardWithAbility
 			}
-			// Flatten the card (glass included) before transforming, so the glass
-			// surface and highlight scale/tilt with the card as one image.
-			.compositingGroup()
 			.offset(isDragging ? dragOffset : .zero)
-			.rotationEffect(tiltAngle)
-			.scaleEffect(isDragging ? 0.8 : 1)
 			.animation(
 				.spring(response: 0.32, dampingFraction: 0.82),
 				value: isDragging
-			)
-			.animation(
-				.spring(response: 0.3, dampingFraction: 0.7),
-				value: dragRegistry.hoveredName
 			)
 		}
 		.zIndex(isDragging ? 1 : 0)
