@@ -192,6 +192,7 @@ struct ContentView: View {
 					footer
 						.padding(.top, 2)
 				}
+				.coordinateSpace(name: "labMirror")
 				.padding(
 					 EdgeInsets(
 						top: mode == .preview ? 30 : 20,

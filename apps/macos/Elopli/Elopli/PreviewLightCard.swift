@@ -21,9 +21,7 @@ struct PreviewLightCard: View {
 	/// Snapshot taken when the drag starts, so the drag image never re-renders
 	/// from model or settings changes while the pointer moves.
 	@State private var dragAppearanceSnapshot: GlassLabAppearance?
-	@State private var dragStart: CGPoint?
 	@State private var dragWindowOrigin: CGPoint?
-	@State private var dragTimer: Timer?
 	@State private var cardFrame: CGRect = .zero
 
 	@Namespace private var namespace
@@ -69,6 +67,43 @@ struct PreviewLightCard: View {
 		_warmth = State(initialValue: Double(device.state?.warmth ?? 50))
 	}
 
+	private func beginDrag() {
+		dragAppearanceSnapshot = dragAppearance
+		if let origin = labMirrorScreenPoint(
+			CGPoint(x: cardFrame.minX, y: cardFrame.maxY)
+		) {
+			dragWindowOrigin = origin
+			LabDragWindowController.shared.show(
+				AnyView(dragPreview),
+				at: origin,
+				size: CGSize(
+					width: 440,
+					height: max(160, cardFrame.height + 40)
+				),
+				scale: settings.pickupDragAnimation.scale,
+				rotation: settings.pickupDragAnimation.rotation,
+				animation: settings.pickupDragAnimation.animation
+			)
+		}
+		isDragging = true
+	}
+
+	private func endDrag(_ translation: CGSize) {
+		let end = CGPoint(
+			x: cardFrame.minX + translation.width,
+			y: cardFrame.minY + translation.height
+		)
+		if let target = LabDragRegistry.shared.frames.first(where: { name, frame in
+			name != device.name && frame.contains(end)
+		})?.key {
+			withAnimation(settings.dropAnimation.animation) {
+				model.moveDevice(device.name, onto: target)
+			}
+		}
+		isDragging = false
+		LabDragWindowController.shared.hide()
+	}
+
 	private var cardContent: some View {
 		VStack(alignment: .leading, spacing: 9) {
 			header
@@ -88,8 +123,6 @@ struct PreviewLightCard: View {
 		.contentShape(Rectangle())
 		.opacity(isDragging ? 0 : 1)
 		.overlay {
-			// The base is always a placeholder. Its own animation is the only
-			// one that applies here; the pickup animation belongs to the card.
 			placeholderView
 				.opacity(isDragging ? 1 : 0)
 				.scaleEffect(isDragging ? settings.baseDragAnimation.scale : 1)
@@ -99,88 +132,23 @@ struct PreviewLightCard: View {
 				.animation(settings.baseDragAnimation.animation, value: isDragging)
 				.allowsHitTesting(false)
 		}
-		.onDrag({
-			dragAppearanceSnapshot = dragAppearance
-			dragStart = NSEvent.mouseLocation
-			if let origin = labMirrorScreenPoint(
-				CGPoint(x: cardFrame.minX, y: cardFrame.maxY)
-			) {
-				dragWindowOrigin = origin
-				LabDragWindowController.shared.show(
-					AnyView(dragPreview),
-					at: origin,
-					size: CGSize(
-						width: 440,
-						height: max(160, cardFrame.height + 40)
-					),
-					scale: settings.pickupDragAnimation.scale,
-					rotation: settings.pickupDragAnimation.rotation,
-					animation: settings.pickupDragAnimation.animation
-				)
-			}
-			isDragging = true
-			return NSItemProvider(object: device.name as NSString)
-		}) {
-			// The system drag image cannot animate and would clip at the window
-			// edge, so it is hidden in favour of the floating card window.
-			Color.clear.frame(width: 1, height: 1)
-		}
-		.onDragSessionUpdated { session in
-			switch session.phase {
-			case .initial, .active:
-				isDragging = true
-			case .ended, .dataTransferCompleted:
-				isDragging = false
-				LabDragWindowController.shared.hide()
-				dragTimer?.invalidate()
-				dragTimer = nil
-				dragStart = nil
-			default:
-				break
-			}
-		}
-		.background {
-			GeometryReader { geometry in
-				Color.clear
-					.onAppear { cardFrame = geometry.frame(in: .global) }
-					.onChange(of: geometry.frame(in: .global)) { _, frame in
-						cardFrame = frame
-					}
-			}
-		}
-		.onChange(of: isDragging) { _, dragging in
-			if dragging {
-				dragTimer?.invalidate()
-				dragTimer = Timer.scheduledTimer(
-					withTimeInterval: 1 / 60,
-					repeats: true
-				) { _ in
-					guard let start = dragStart,
-						let origin = dragWindowOrigin
-					else { return }
-					let mouse = NSEvent.mouseLocation
-					let target = CGPoint(
-						x: origin.x + mouse.x - start.x,
-						y: origin.y + mouse.y - start.y
+		.gesture(
+			DragGesture(minimumDistance: 0)
+				.onChanged { value in
+					if !isDragging { beginDrag() }
+					guard let origin = dragWindowOrigin else { return }
+					LabDragWindowController.shared.move(
+						to: CGPoint(
+							x: origin.x + value.translation.width,
+							y: origin.y - value.translation.height
+						),
+						catchUp: settings.dragCatchUp
 					)
-					DispatchQueue.main.async {
-						LabDragWindowController.shared.move(
-							to: target,
-							catchUp: settings.dragCatchUp
-						)
-					}
 				}
-			} else {
-				dragTimer?.invalidate()
-				dragTimer = nil
-				LabDragWindowController.shared.hide()
-			}
-		}
-		.onDisappear {
-			dragTimer?.invalidate()
-			dragTimer = nil
-			LabDragWindowController.shared.hide()
-		}
+				.onEnded { value in
+					endDrag(value.translation)
+				}
+		)
 		.onTapGesture {
 			model.reconcileCommandState()
 			if linkActive {

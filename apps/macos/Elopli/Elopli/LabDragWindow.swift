@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// Card frames in the mirror's shared coordinate space, used to find the
+/// drop target when a custom drag ends.
+final class LabDragRegistry {
+	static let shared = LabDragRegistry()
+	var frames: [String: CGRect] = [:]
+}
+
 /// Hosts the lifted card in its own borderless window. A view inside the
 /// mirror is clipped to that window's bounds, so a card dragged past the edge
 /// would disappear. A floating window can travel anywhere on screen.

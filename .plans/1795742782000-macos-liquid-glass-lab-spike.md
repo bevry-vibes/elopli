@@ -149,6 +149,12 @@ Unchanged: Rust core/session, CLI, Windows/Linux apps, production card and slide
 - Added a Track fill toolbar slider (default 0.78) that controls the opacity of the colour painted over the glass track, so lowering it lets the glass layer show. A Catch up slider (default 0.5 s) controls how quickly the detached card follows the pointer.
 - The lifted card is now a live view in the mirror rather than the static system drag image, so pickup scale and rotation animate visibly and the card chases the pointer. Drag state is cleaned up on release so the placeholder does not stay layered over the dropped card.
 
+## Custom drag gesture
+
+- Replaced native `.onDrag` in the mirror with a `DragGesture` so the pickup reliably fires and the lifted card can be positioned without the system drag image. Card frames are registered in a shared named coordinate space and used to find the drop target.
+- The lifted card is hosted in a borderless floating window, so it is no longer clipped by the mirror window when dragged past its edge. Its screen origin is converted from the card's frame in the mirror's coordinate space.
+- Pickup scale/rotation animate on the floating card while the window follows the pointer with the configurable catch-up duration.
+
 ## Risks
 
 - Tint and interactivity are composed onto a single `Glass` value from independent switches, so every base style can be tinted and interactive together; the material layer is a separate backing.
