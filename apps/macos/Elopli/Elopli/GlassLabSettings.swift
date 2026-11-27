@@ -4,7 +4,14 @@ import SwiftUI
 /// both show the same customisations at the same time. Defaults mirror the
 /// product's card, track, and thumb styling.
 final class GlassLabSettings: ObservableObject {
-	@Published var overlayAppearance = labLinkAppearance()
+	/// The slider overlay is only drawn on ⌘-hover, ⌘-click and grouped states,
+	/// so its plain appearance is explicitly `removed` rather than carrying
+	/// values that never render.
+	@Published var overlayAppearance: GlassLabAppearance = {
+		var appearance = labLinkAppearance()
+		appearance.glass = .removed
+		return appearance
+	}()
 	private static func productCard() -> GlassLabAppearance {
 		var appearance = GlassLabAppearance(
 			glass: .ultraThinMaterial,

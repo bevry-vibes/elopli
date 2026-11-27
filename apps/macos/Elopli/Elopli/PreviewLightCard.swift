@@ -343,6 +343,10 @@ struct PreviewLightCard: View {
 			// vertical-only and the card scales down (a transform, not a
 			// reflow) so the cards around it stay visible.
 			cardWithAbility
+				// Flatten the card (including its glass) before tilting, so the
+				// glass highlight rotates with it instead of drifting off the
+				// sliders during the tilt.
+				.compositingGroup()
 				.offset(isDragging ? dragOffset : .zero)
 				.rotationEffect(tiltAngle)
 				.scaleEffect(isDragging ? 0.8 : 1)

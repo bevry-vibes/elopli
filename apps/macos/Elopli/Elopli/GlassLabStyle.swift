@@ -6,6 +6,7 @@ import SwiftUI
 /// Mutually exclusive base treatments. Tint, interactivity, and layering are
 /// separate controls because they compose with any glass style.
 enum GlassLabGlass: String, CaseIterable, Identifiable {
+	case removed
 	case flat
 	case regular
 	case clear
@@ -18,6 +19,7 @@ enum GlassLabGlass: String, CaseIterable, Identifiable {
 
 	var title: String {
 		switch self {
+		case .removed: return "Removed (not present)"
 		case .flat: return "Flat fill"
 		case .regular: return "Regular glass"
 		case .clear: return "Clear glass"
@@ -748,6 +750,8 @@ extension GlassLabStateEffect {
 			var appearance = effect.appearance(for: component)
 			appearance.tint = .none
 			appearance.glass = component.isCard ? .ultraThinMaterial : .regular
+			// The slider overlay is not present on plain hover.
+			if component == .overlay { appearance.glass = .removed }
 			appearance.interactive =
 				component == .thumb || component == .thumbOn
 			appearance.border = component.isCard ? .bright : .none
