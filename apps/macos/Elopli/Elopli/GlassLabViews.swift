@@ -1038,7 +1038,7 @@ struct GlassLabWarmthSlider: View {
 			ZStack(alignment: .leading) {
 				ZStack {
 					labGlassBacking(
-						Capsule(),
+						TaperedCapsule(leftHeight: 11, rightHeight: 11),
 						appearance: trackAppearance,
 						tint: color
 					)

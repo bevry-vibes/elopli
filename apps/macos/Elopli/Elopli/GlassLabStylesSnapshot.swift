@@ -48,14 +48,11 @@ struct GlassLabStylesFile: Codable {
 	var thumbOn: LabAppearanceRecord
 	var overlay: LabAppearanceRecord
 	var toggle: LabAppearanceRecord
-	var draggingCard: LabAppearanceRecord
 	var states: [String: [String: LabAppearanceRecord]]
 	var ability: String
 	var dragging: String
 	var baseDragAnimation: String
 	var pickupDragAnimation: String
-	var dropAnimation: String
-	var dragCatchUp: Double
 	var trackFillOpacity: Double
 	var backdrop: String
 }
@@ -114,8 +111,7 @@ extension GlassLabSettings {
 		for (name, effect) in stateEffects {
 			states[name] = [
 				"overlay": effect.overlay.record,
-			"toggle": effect.toggle.record,
-			"draggingCard": effect.draggingCard.record,
+				"toggle": effect.toggle.record,
 				"disabledCard": effect.disabledCard.record,
 				"enabledCard": effect.enabledCard.record,
 				"track": effect.track.record,
@@ -131,14 +127,11 @@ extension GlassLabSettings {
 			thumbOn: thumbOnAppearance.record,
 			overlay: overlayAppearance.record,
 			toggle: toggleAppearance.record,
-			draggingCard: draggingCardAppearance.record,
 			states: states,
 			ability: ability.rawValue,
 			dragging: draggingMode.rawValue,
 			baseDragAnimation: baseDragAnimation.rawValue,
 			pickupDragAnimation: pickupDragAnimation.rawValue,
-			dropAnimation: dropAnimation.rawValue,
-			dragCatchUp: dragCatchUp,
 			trackFillOpacity: trackFillOpacity,
 			backdrop: backdrop.rawValue
 		)

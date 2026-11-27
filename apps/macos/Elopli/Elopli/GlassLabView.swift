@@ -79,20 +79,6 @@ struct GlassLabView: View {
 			}
 			.pickerStyle(.menu)
 			.frame(width: 220)
-			Picker("Drop animation", selection: $settings.dropAnimation) {
-				ForEach(GlassLabDropAnimation.allCases) { item in
-					Text(item.title).tag(item)
-				}
-			}
-			.pickerStyle(.menu)
-			.frame(width: 180)
-			LabValueSlider(
-				label: "catch up",
-				value: $settings.dragCatchUp,
-				range: 0.05...2,
-				step: 0.05
-			)
-			.frame(width: 120)
 			LabValueSlider(
 				label: "track fill",
 				value: $settings.trackFillOpacity,
@@ -143,15 +129,6 @@ struct GlassLabView: View {
 				hover: $settings.hoverEffect.disabledCard,
 				commandHover: $settings.commandHoverEffect.disabledCard,
 				commandClick: $settings.commandClickEffect.disabledCard,
-				previewState: settings.previewState
-			)
-			EffectColumn(
-				title: "Dragging Card",
-				base: $settings.draggingCardAppearance,
-				grouped: $settings.groupedEffect.draggingCard,
-				hover: $settings.hoverEffect.draggingCard,
-				commandHover: $settings.commandHoverEffect.draggingCard,
-				commandClick: $settings.commandClickEffect.draggingCard,
 				previewState: settings.previewState
 			)
 			EffectColumn(

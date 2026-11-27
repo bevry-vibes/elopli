@@ -434,36 +434,6 @@ enum GlassLabDraggingMode: String, CaseIterable, Identifiable {
 	}
 }
 
-enum GlassLabDropAnimation: String, CaseIterable, Identifiable {
-	case none
-	case spring
-	case smooth
-	case bouncy
-	case ease
-
-	var id: String { rawValue }
-
-	var title: String {
-		switch self {
-		case .none: return "None"
-		case .spring: return "Spring"
-		case .smooth: return "Smooth"
-		case .bouncy: return "Bouncy"
-		case .ease: return "Ease in out"
-		}
-	}
-
-	var animation: Animation? {
-		switch self {
-		case .none: return nil
-		case .spring: return .spring(duration: 0.4)
-		case .smooth: return .smooth
-		case .bouncy: return .spring(response: 0.5, dampingFraction: 0.5)
-		case .ease: return .easeInOut(duration: 0.3)
-		}
-	}
-}
-
 private func labEffectColor(for raw: String, suffix: String) -> GlassLabEffectColor {
 	switch raw {
 	case "softWash", "tintedWash", "linkCardFill", "linkFieldFill":
@@ -640,7 +610,6 @@ enum GlassLabPreviewState: String, CaseIterable, Identifiable {
 enum LabComponent: CaseIterable {
 	case overlay
 	case toggle
-	case draggingCard
 	case disabledCard
 	case enabledCard
 	case track
@@ -648,7 +617,7 @@ enum LabComponent: CaseIterable {
 	case thumbOn
 
 	var isCard: Bool {
-		self == .disabledCard || self == .enabledCard || self == .draggingCard
+		self == .disabledCard || self == .enabledCard
 	}
 }
 
@@ -674,7 +643,6 @@ func labLinkAppearance() -> GlassLabAppearance {
 struct GlassLabStateEffect {
 	var overlay = labLinkAppearance()
 	var toggle = labLinkAppearance()
-	var draggingCard = labLinkAppearance()
 	var disabledCard = labLinkAppearance()
 	var enabledCard = labLinkAppearance()
 	var track = labLinkAppearance()
@@ -685,7 +653,6 @@ struct GlassLabStateEffect {
 		switch component {
 		case .overlay: return overlay
 		case .toggle: return toggle
-		case .draggingCard: return draggingCard
 		case .disabledCard: return disabledCard
 		case .enabledCard: return enabledCard
 		case .track: return track
@@ -701,7 +668,6 @@ struct GlassLabStateEffect {
 		switch component {
 		case .overlay: overlay = appearance
 		case .toggle: toggle = appearance
-		case .draggingCard: draggingCard = appearance
 		case .disabledCard: disabledCard = appearance
 		case .enabledCard: enabledCard = appearance
 		case .track: track = appearance

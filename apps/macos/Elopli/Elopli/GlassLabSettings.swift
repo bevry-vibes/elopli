@@ -17,17 +17,6 @@ final class GlassLabSettings: ObservableObject {
 		return appearance
 	}
 
-	@Published var draggingCardAppearance: GlassLabAppearance = {
-		var appearance = productCard()
-		GlassLabShadowPreset.soft.configure(&appearance)
-		appearance.shadowPreset = .soft
-		GlassLabGlowPreset.soft.configure(&appearance)
-		appearance.glowPreset = .soft
-		appearance.shadowOpacity = 0.6
-		appearance.shadowY = 3
-		appearance.glowOpacity = 0.35
-		return appearance
-	}()
 	@Published var disabledCardAppearance = productCard()
 	@Published var enabledCardAppearance = productCard()
 	@Published var trackAppearance: GlassLabAppearance = {
@@ -89,9 +78,6 @@ final class GlassLabSettings: ObservableObject {
 	@Published var draggingMode: GlassLabDraggingMode = .clone
 	@Published var baseDragAnimation: GlassLabDragAnimation = .none
 	@Published var pickupDragAnimation: GlassLabDragAnimation = .lift
-	@Published var dropAnimation: GlassLabDropAnimation = .smooth
-	/// How long the detached card takes to catch up to the pointer.
-	@Published var dragCatchUp: Double = 0.5
 	/// Opacity of the colour gradient painted over the glass track. Lower it
 	/// to let the glass layer show through.
 	@Published var trackFillOpacity: Double = 0.78
@@ -110,7 +96,6 @@ final class GlassLabSettings: ObservableObject {
 		thumbAppearance = fresh.thumbAppearance
 		thumbOnAppearance = fresh.thumbOnAppearance
 		toggleAppearance = fresh.toggleAppearance
-		draggingCardAppearance = fresh.draggingCardAppearance
 		hoverEffect = fresh.hoverEffect
 		commandHoverEffect = fresh.commandHoverEffect
 		commandClickEffect = fresh.commandClickEffect
@@ -120,8 +105,6 @@ final class GlassLabSettings: ObservableObject {
 		draggingMode = fresh.draggingMode
 		baseDragAnimation = fresh.baseDragAnimation
 		pickupDragAnimation = fresh.pickupDragAnimation
-		dropAnimation = fresh.dropAnimation
-		dragCatchUp = fresh.dragCatchUp
 		trackFillOpacity = fresh.trackFillOpacity
 		backdrop = fresh.backdrop
 	}

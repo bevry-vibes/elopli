@@ -18,17 +18,17 @@ struct PreviewLightCard: View {
 	@State private var showPulseGroup = false
 	@State private var showSweepGroup = false
 	@State private var isDragging = false
-	/// Snapshot taken when the drag starts, so the drag image never re-renders
-	/// from model or settings changes while the pointer moves.
-	@State private var dragAppearanceSnapshot: GlassLabAppearance?
-	@State private var dragWindowOrigin: CGPoint?
 	@State private var dragStart: CGPoint?
 	@State private var dragTimer: Timer?
-	@State private var dragToken: UUID?
-	@State private var isEndingDrag = false
-	@State private var dragStartedAt: Date?
 	@State private var dragTranslation: CGSize = .zero
-	@State private var cardFrame: CGRect = .zero
+	@State private var dragPressConfirmed = false
+	@State private var dragReleaseTicks = 0
+
+	/// Pointer delta is sampled in screen coordinates (y up); SwiftUI offsets
+	/// use a top-left origin (y down), so flip the vertical component.
+	private var dragOffset: CGSize {
+		CGSize(width: dragTranslation.width, height: -dragTranslation.height)
+	}
 
 	@Namespace private var namespace
 
@@ -74,96 +74,28 @@ struct PreviewLightCard: View {
 	}
 
 	private func beginDrag() {
-		// A previous drag may still be settling when this one starts. Clear it
-		// immediately instead of skipping the new pickup.
-		if isDragging {
-			dragTimer?.invalidate()
-			dragTimer = nil
-			LabDragWindowController.shared.hide()
-			isDragging = false
-			isEndingDrag = false
-			dragToken = nil
-			dragTranslation = .zero
-		}
-		dragStartedAt = Date()
-		isEndingDrag = false
-		dragAppearanceSnapshot = dragAppearance
-		dragStart = NSEvent.mouseLocation
-		// The floating window has a 20 pt margin for the shadow, so offset the
-		// origin to put the visible card exactly over the base card's frame.
-		let margin: CGFloat = 20
-		let origin = labMirrorScreenPoint(
-			CGPoint(
-				x: cardFrame.minX - margin,
-				y: cardFrame.maxY + margin
-			)
-		) ?? NSEvent.mouseLocation
-		dragWindowOrigin = origin
-		dragToken = LabDragWindowController.shared.show(
-			AnyView(dragPreview),
-			at: origin,
-			size: CGSize(
-				width: max(440, cardFrame.width + margin * 2),
-				height: max(160, cardFrame.height + margin * 2)
-			),
-			scale: 0.92,
-			rotation: .degrees(-2),
-			animation: .spring(response: 0.4, dampingFraction: 0.85)
-		)
+		guard !isDragging else { return }
 		isDragging = true
+		dragStart = NSEvent.mouseLocation
+		dragTranslation = .zero
 	}
 
 	private func endDrag() {
-		guard isDragging, !isEndingDrag else { return }
-		isEndingDrag = true
+		guard isDragging else { return }
 		dragTimer?.invalidate()
 		dragTimer = nil
-		let end = CGPoint(
-			x: cardFrame.minX + dragTranslation.width,
-			y: cardFrame.minY + dragTranslation.height
-		)
-		// Dropping on the card's own placeholder is a no-op: return to the
-		// original frame instead of treating another card as the target.
-		let target = cardFrame.contains(end)
-			? nil
-			: LabDragRegistry.shared.frames.first(where: { name, frame in
-				name != device.name && frame.contains(end)
-			})?.key
-		// No other card under the pointer means the card goes back where it
-		// came from — animate the lift down at its original frame.
-		let isSelfDrop = target == nil
-		if let target {
-			// Frame observers update after layout. Reassign the positional
-			// frames to the new device order now, so a quick second drag uses
-			// the committed order rather than stale geometry.
-			let slots = LabDragRegistry.shared.frames.values
-				.sorted { $0.minY < $1.minY }
-			for (device, frame) in zip(model.devices, slots) {
-				LabDragRegistry.shared.frames[device.name] = frame
-			}
-		}
-		if let token = dragToken {
-			LabDragWindowController.shared.settle(
-				token: token,
-				to: isSelfDrop ? dragWindowOrigin : nil,
-				animation: .spring(response: 0.4, dampingFraction: 0.85)
-			) {
-				self.isDragging = false
-				self.isEndingDrag = false
-				self.dragStartedAt = nil
-				self.dragToken = nil
-				self.dragTranslation = .zero
-			}
-		} else {
-			LabDragWindowController.shared.hide()
+		// The reorder is handled by the target card's `.dropDestination`; here we
+		// just release the lift back into the card's (possibly new) slot.
+		withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
 			isDragging = false
-			isEndingDrag = false
-			dragStartedAt = nil
 			dragTranslation = .zero
 		}
 	}
 
-	private var cardContent: some View {
+	/// The card's actual visual content — header, sliders and footer wrapped in
+	/// the glass surface — shared by the base card and the lifted drag card so
+	/// the lifted card is the same card, not an imitation.
+	private func cardVisual(appearance: GlassLabAppearance) -> some View {
 		VStack(alignment: .leading, spacing: 9) {
 			header
 			brightnessRow
@@ -174,42 +106,28 @@ struct PreviewLightCard: View {
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.modifier(
 			GlassLabSurface(
-				appearance: activeCardAppearance,
+				appearance: appearance,
 				cornerRadius: 18,
 				tint: lightColor
 			)
 		)
-		.contentShape(Rectangle())
-		.opacity(isDragging ? 0 : 1)
-		.overlay {
-			// The base switches to a plain placeholder with no animation.
-			placeholderView
-				.opacity(isDragging ? 1 : 0)
-				.allowsHitTesting(false)
-		}
-		.background {
-			GeometryReader { geometry in
-				Color.clear
-					.onAppear {
-						let frame = geometry.frame(in: .global)
-						cardFrame = frame
-						LabDragRegistry.shared.frames[device.name] = frame
-					}
-					.onChange(of: geometry.frame(in: .global)) { _, frame in
-						cardFrame = frame
-						LabDragRegistry.shared.frames[device.name] = frame
-					}
-			}
-		}
+	}
+
+	private var cardContent: some View {
+		cardVisual(appearance: activeCardAppearance)
+			.contentShape(Rectangle())
 		.onDrag({
-			beginDrag()
-			return NSItemProvider(object: device.name as NSString)
+			// The provider closure must stay side-effect free: SwiftUI can call
+			// it more than once. The pickup runs once from the session `.initial`.
+			NSItemProvider(object: device.name as NSString)
 		}) {
 			Color.clear.frame(width: 1, height: 1)
 		}
 		.onDragSessionUpdated { session in
 			switch session.phase {
-			case .initial, .active:
+			case .initial:
+				if !isDragging { beginDrag() }
+			case .active:
 				isDragging = true
 			case .ended, .dataTransferCompleted:
 				dragTimer?.invalidate()
@@ -222,52 +140,42 @@ struct PreviewLightCard: View {
 		.onChange(of: isDragging) { _, dragging in
 			if dragging {
 				dragTimer?.invalidate()
-				dragTimer = Timer.scheduledTimer(
-					withTimeInterval: 1 / 60,
-					repeats: true
-				) { _ in
-					// A cancelled native drag may never report an end phase.
-					// Release of the mouse button is the reliable signal, but
-					// allow a moment for the press to register at pickup.
-					if let startedAt = dragStartedAt,
-						Date().timeIntervalSince(startedAt) < 0.2
-					{
-						return
+				// `.common` keeps the timer firing while the native drag runs in
+				// event-tracking mode, so the lifted card keeps following.
+				let timer = Timer(timeInterval: 1 / 60, repeats: true) { _ in
+					// A cancelled native drag may never report an end phase, and
+					// `pressedMouseButtons` reads 0 before the press registers.
+					// Confirm the button has been held before treating a release
+					// as the end, and debounce the release so a single transient
+					// 0 never drops the lifted card mid-drag.
+					let pressed = NSEvent.pressedMouseButtons & 1 != 0
+					if pressed {
+						dragPressConfirmed = true
+						dragReleaseTicks = 0
+					} else if dragPressConfirmed {
+						dragReleaseTicks += 1
+						if dragReleaseTicks >= 3 {
+							DispatchQueue.main.async { self.endDrag() }
+							return
+						}
 					}
-					guard NSEvent.pressedMouseButtons & 1 != 0 else {
-						DispatchQueue.main.async { self.endDrag() }
-						return
-					}
-					guard let start = dragStart,
-						let origin = dragWindowOrigin
-					else { return }
+					guard let start = dragStart else { return }
 					let mouse = NSEvent.mouseLocation
-					let translation = CGSize(
+					dragTranslation = CGSize(
 						width: mouse.x - start.x,
 						height: mouse.y - start.y
 					)
-					dragTranslation = translation
-					guard let token = dragToken else { return }
-					DispatchQueue.main.async {
-						LabDragWindowController.shared.move(
-							to: CGPoint(
-								x: origin.x + translation.width,
-								y: origin.y + translation.height
-							),
-							token: token
-						)
-					}
 				}
+				RunLoop.main.add(timer, forMode: .common)
+				dragTimer = timer
 			} else {
 				dragTimer?.invalidate()
 				dragTimer = nil
-				LabDragWindowController.shared.hide(token: dragToken)
 			}
 		}
 		.onDisappear {
 			dragTimer?.invalidate()
 			dragTimer = nil
-			LabDragWindowController.shared.hide(token: dragToken)
 		}
 		.onTapGesture {
 			model.reconcileCommandState()
@@ -281,7 +189,7 @@ struct PreviewLightCard: View {
 		}
 		.dropDestination(for: String.self) { items, _ in
 			guard let name = items.first, name != device.name else { return false }
-			withAnimation(settings.dropAnimation.animation) {
+			withAnimation(.smooth) {
 				model.moveDevice(name, onto: device.name)
 			}
 			return true
@@ -352,132 +260,8 @@ struct PreviewLightCard: View {
 			.padding(14)
 	}
 
-	/// The lifted card keeps the card's own surface, border and wash – so a
-	/// grouped card stays magenta – while the Dragging Card panel supplies the
-	/// pickup shadow and glow.
-	private var dragAppearance: GlassLabAppearance {
-		var appearance = activeCardAppearance
-		let dragging = settings.draggingCardAppearance
-		appearance.shadow = dragging.shadow
-		appearance.shadowColor = dragging.shadowColor
-		appearance.shadowSize = dragging.shadowSize
-		appearance.shadowOpacity = dragging.shadowOpacity
-		appearance.shadowX = dragging.shadowX
-		appearance.shadowY = dragging.shadowY
-		appearance.shadowSpread = dragging.shadowSpread
-		appearance.glow = dragging.glow
-		appearance.glowColor = dragging.glowColor
-		appearance.glowSize = dragging.glowSize
-		appearance.glowOpacity = dragging.glowOpacity
-		appearance.glowX = dragging.glowX
-		appearance.glowY = dragging.glowY
-		appearance.glowSpread = dragging.glowSpread
-		return appearance
-	}
-
-	/// Static snapshot for the drag image. It deliberately does not use the
-	/// live header/row views: those carry hover and link handlers that would
-	/// keep mutating the model and re-rendering the drag image mid-drag.
-	private var dragPreview: some View {
-		let trackWidth: CGFloat = 300
-		let thumbSize: CGFloat = 17
-		let brightnessX = min(1, max(0, (brightness - 2) / 98))
-			* (trackWidth - thumbSize)
-		let warmthX = (1 - min(1, max(0, warmth / 100)))
-			* (trackWidth - thumbSize)
-		return VStack(alignment: .leading, spacing: 9) {
-			HStack(alignment: .top, spacing: 8) {
-				VStack(alignment: .leading, spacing: 2) {
-					Text(device.title).font(.headline)
-					Text(device.subtitle)
-						.font(.caption)
-						.foregroundStyle(.secondary)
-				}
-				Spacer()
-				Image(systemName: device.info?.wifi == nil ? "wifi.slash" : "wifi")
-					.foregroundStyle(device.error != nil ? .red : .green)
-				Toggle("", isOn: .constant(isEffectivelyOn))
-					.toggleStyle(.switch)
-					.controlSize(.small)
-					.labelsHidden()
-					.allowsHitTesting(false)
-			}
-			HStack {
-				Image(systemName: "sun.max")
-					.foregroundStyle(.secondary)
-					.frame(width: 16)
-				ZStack(alignment: .leading) {
-					TaperedCapsule(leftHeight: 3, rightHeight: 12)
-						.fill(lightColor.opacity(0.65))
-						.frame(width: trackWidth, height: 12)
-					Circle()
-						.fill(lightColor.opacity(0.9))
-						.frame(width: thumbSize, height: thumbSize)
-						.offset(x: brightnessX)
-				}
-				.frame(width: trackWidth, height: 26)
-				Text("\(Int(brightness.rounded()))%")
-					.font(.caption.monospacedDigit())
-					.frame(width: 38, alignment: .trailing)
-			}
-			HStack {
-				Image(systemName: "flame")
-					.foregroundStyle(.secondary)
-					.frame(width: 16)
-				ZStack(alignment: .leading) {
-					Capsule()
-						.fill(
-							LinearGradient(
-								colors: [
-									Color(red: 1, green: 0.62, blue: 0.29),
-									.white,
-									Color(red: 0.55, green: 0.77, blue: 1),
-								],
-								startPoint: .leading,
-								endPoint: .trailing
-							)
-						)
-						.frame(width: trackWidth, height: 11)
-					Circle()
-						.fill(lightColor.opacity(0.9))
-						.frame(width: thumbSize, height: thumbSize)
-						.offset(x: warmthX)
-				}
-				.frame(width: trackWidth, height: 26)
-				Text("\(Int(warmth.rounded()))%")
-					.font(.caption.monospacedDigit())
-					.frame(width: 38, alignment: .trailing)
-			}
-			HStack {
-				if let state = device.state {
-					Text("\(state.temperatureMired) mired · \(state.kelvin) K")
-						.font(.caption2.monospacedDigit())
-						.foregroundStyle(.secondary)
-				}
-				Spacer()
-				Image(systemName: "ellipsis.circle")
-			}
-		}
-		.padding(14)
-		.frame(width: cardFrame.width, alignment: .leading)
-		.modifier(
-			GlassLabSurface(
-				appearance: dragAppearanceSnapshot ?? dragAppearance,
-				cornerRadius: 18,
-				tint: lightColor
-			)
-		)
-		// The floating window has no window content behind it, so glass with a
-		// Clear style has nothing to sample. An opaque backing gives it the
-		// same white backdrop the card has in the mirror.
-		.background {
-			RoundedRectangle(cornerRadius: 18, style: .continuous)
-				.fill(Color(nsColor: .windowBackgroundColor))
-		}
-		.padding(20)
-	}
 	@ViewBuilder
-	var body: some View {
+	private var cardWithAbility: some View {
 		switch settings.ability {
 		case .none:
 			cardContent
@@ -521,6 +305,31 @@ struct PreviewLightCard: View {
 				GlassButtonStyle(Glass.regular.tint(lightColor))
 			)
 		}
+	}
+
+	var body: some View {
+		ZStack {
+			// The card's empty slot while it is lifted.
+			if isDragging {
+				placeholderView
+					.allowsHitTesting(false)
+			}
+			// The actual card, not a clone: it stays in the mirror window (whose
+			// glass is active) and simply moves with the pointer.
+			cardWithAbility
+				.offset(isDragging ? dragOffset : .zero)
+				.rotationEffect(isDragging ? .degrees(-2) : .zero)
+				.shadow(
+					color: .black.opacity(isDragging ? 0.22 : 0),
+					radius: isDragging ? 16 : 0,
+					y: isDragging ? 6 : 0
+				)
+				.animation(
+					.spring(response: 0.32, dampingFraction: 0.82),
+					value: isDragging
+				)
+		}
+		.zIndex(isDragging ? 1 : 0)
 	}
 
 	private var lightColor: Color {

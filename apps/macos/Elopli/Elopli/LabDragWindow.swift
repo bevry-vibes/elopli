@@ -64,9 +64,25 @@ final class LabDragWindowController {
 		window.hasShadow = false
 		window.level = .floating
 		window.ignoresMouseEvents = true
-		window.contentView = hosting
+
+		// A behind-window visual effect makes the glass materials sample the
+		// desktop and render active, matching the mirror, instead of resolving
+		// to a dim opaque fill in this transparent borderless window.
+		let effect = NSVisualEffectView()
+		effect.blendingMode = .behindWindow
+		effect.state = .active
+		effect.material = .underWindowBackground
+		effect.frame = NSRect(origin: .zero, size: size)
+		effect.autoresizingMask = [.width, .height]
+		let container = NSView(frame: NSRect(origin: .zero, size: size))
+		container.addSubview(effect)
+		container.addSubview(hosting)
+		window.contentView = container
+
 		window.setFrameOrigin(origin)
-		window.orderFrontRegardless()
+		// Key so the glass renders in its active (bright) state, matching the
+		// card in the mirror, instead of dimming like an inactive window.
+		window.makeKeyAndOrderFront(nil)
 		self.window = window
 
 		animate(duration: 0.4) { progress in
@@ -122,6 +138,8 @@ final class LabDragWindowController {
 		window = nil
 		self.token = nil
 		lift.progress = 0
+		// Hand key back to the mirror so its glass returns to the active state.
+		labMirrorWindow()?.makeKey()
 	}
 
 	private func animate(
@@ -131,10 +149,7 @@ final class LabDragWindowController {
 	) {
 		animationTimer?.invalidate()
 		let start = Date()
-		animationTimer = Timer.scheduledTimer(
-			withTimeInterval: 1 / 60,
-			repeats: true
-		) { timer in
+		let timer = Timer(timeInterval: 1 / 60, repeats: true) { timer in
 			let progress = min(1, Date().timeIntervalSince(start) / duration)
 			DispatchQueue.main.async {
 				step(Self.ease(progress))
@@ -145,6 +160,10 @@ final class LabDragWindowController {
 				}
 			}
 		}
+		// `.common` keeps the lift/settle animation running while the native
+		// drag is in event-tracking mode.
+		RunLoop.main.add(timer, forMode: .common)
+		animationTimer = timer
 	}
 
 	private static func ease(_ p: Double) -> Double {
