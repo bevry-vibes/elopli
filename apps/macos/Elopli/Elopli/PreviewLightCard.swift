@@ -25,9 +25,10 @@ struct PreviewLightCard: View {
 	@State private var dragReleaseTicks = 0
 
 	/// Pointer delta is sampled in screen coordinates (y up); SwiftUI offsets
-	/// use a top-left origin (y down), so flip the vertical component.
+	/// use a top-left origin (y down), so flip the vertical component. The drag
+	/// is vertical-only, so the horizontal offset stays zero.
 	private var dragOffset: CGSize {
-		CGSize(width: dragTranslation.width, height: -dragTranslation.height)
+		CGSize(width: 0, height: -dragTranslation.height)
 	}
 
 	@Namespace private var namespace
@@ -315,15 +316,13 @@ struct PreviewLightCard: View {
 					.allowsHitTesting(false)
 			}
 			// The actual card, not a clone: it stays in the mirror window (whose
-			// glass is active) and simply moves with the pointer.
+			// glass is active) and simply moves with the pointer. The drag is
+			// vertical-only and the card scales down (a transform, not a
+			// reflow) so the cards around it stay visible.
 			cardWithAbility
 				.offset(isDragging ? dragOffset : .zero)
 				.rotationEffect(isDragging ? .degrees(-2) : .zero)
-				.shadow(
-					color: .black.opacity(isDragging ? 0.22 : 0),
-					radius: isDragging ? 16 : 0,
-					y: isDragging ? 6 : 0
-				)
+				.scaleEffect(isDragging ? 0.8 : 1)
 				.animation(
 					.spring(response: 0.32, dampingFraction: 0.82),
 					value: isDragging
