@@ -72,20 +72,26 @@ struct PreviewLightCard: View {
 	private func beginDrag() {
 		dragAppearanceSnapshot = dragAppearance
 		dragStart = NSEvent.mouseLocation
+		// The floating window has a 20 pt margin for the shadow, so offset the
+		// origin to put the visible card exactly over the base card's frame.
+		let margin: CGFloat = 20
 		if let origin = labMirrorScreenPoint(
-			CGPoint(x: cardFrame.minX, y: cardFrame.maxY)
+			CGPoint(
+				x: cardFrame.minX - margin,
+				y: cardFrame.maxY + margin
+			)
 		) {
 			dragWindowOrigin = origin
 			LabDragWindowController.shared.show(
 				AnyView(dragPreview),
 				at: origin,
 				size: CGSize(
-					width: 440,
-					height: max(160, cardFrame.height + 40)
+					width: cardFrame.width + margin * 2,
+					height: cardFrame.height + margin * 2
 				),
-				scale: 1,
+				scale: 0.92,
 				rotation: .degrees(-2),
-				animation: .spring(response: 0.45, dampingFraction: 0.35)
+				animation: .spring(response: 0.4, dampingFraction: 0.85)
 			)
 		}
 		isDragging = true
@@ -109,12 +115,10 @@ struct PreviewLightCard: View {
 		)
 		.contentShape(Rectangle())
 		.opacity(isDragging ? 0 : 1)
-		.animation(.easeOut(duration: 0.4), value: isDragging)
 		.overlay {
-			// The base is a static placeholder: no pickup transform here.
+			// The base switches to a plain placeholder with no animation.
 			placeholderView
 				.opacity(isDragging ? 1 : 0)
-				.animation(.easeOut(duration: 0.4), value: isDragging)
 				.allowsHitTesting(false)
 		}
 		.background {
@@ -371,7 +375,7 @@ struct PreviewLightCard: View {
 			}
 		}
 		.padding(14)
-		.frame(width: 400, alignment: .leading)
+		.frame(width: cardFrame.width, alignment: .leading)
 		.modifier(
 			GlassLabSurface(
 				appearance: dragAppearanceSnapshot ?? dragAppearance,

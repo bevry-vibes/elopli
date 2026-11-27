@@ -66,7 +66,8 @@ final class LabDragWindowController {
 	}
 }
 
-/// Eases the card from its resting appearance into the tilted lift.
+/// Starts at the base card's exact frame and transforms into the lifted card:
+/// a smooth shrink and tilt, with no fade and no change to the base left behind.
 private struct LabAnimatedDragView: View {
 	let content: AnyView
 	let scale: CGFloat
@@ -77,7 +78,6 @@ private struct LabAnimatedDragView: View {
 
 	var body: some View {
 		content
-			.opacity(lifted ? 1 : 0)
 			.scaleEffect(lifted ? scale : 1)
 			.rotationEffect(lifted ? rotation : .zero)
 			.animation(animation, value: lifted)
