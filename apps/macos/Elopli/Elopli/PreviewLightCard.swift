@@ -100,20 +100,18 @@ struct PreviewLightCard: View {
 			for: isEffectivelyOn ? .enabledCard : .disabledCard,
 			kind: .card
 		) {
-			return dragSafe(appearance)
+			return appearance
 		}
-		return dragSafe(
-			isEffectivelyOn
-				? settings.enabledCardAppearance
-				: settings.disabledCardAppearance
-		)
+		return isEffectivelyOn
+			? settings.enabledCardAppearance
+			: settings.disabledCardAppearance
 	}
 
 	private func activeTrackAppearance(for kind: LinkKind) -> GlassLabAppearance {
 		if let (appearance, _) = appearance(for: .track, kind: kind) {
-			return dragSafe(appearance)
+			return appearance
 		}
-		return dragSafe(settings.trackAppearance)
+		return settings.trackAppearance
 	}
 
 	private func activeThumbAppearance(for kind: LinkKind) -> GlassLabAppearance {
@@ -121,25 +119,11 @@ struct PreviewLightCard: View {
 			for: isEffectivelyOn ? .thumbOn : .thumb,
 			kind: kind
 		) {
-			return dragSafe(appearance)
+			return appearance
 		}
-		return dragSafe(
-			isEffectivelyOn
-				? settings.thumbOnAppearance
-				: settings.thumbAppearance
-		)
-	}
-
-	/// The macOS 26 glass effect does not scale or tilt cleanly (its surface
-	/// stays full size and exposes its glow), so while the card is lifted render
-	/// regular/clear glass as its material equivalent. It returns to glass on drop.
-	private func dragSafe(_ appearance: GlassLabAppearance) -> GlassLabAppearance {
-		guard isDragging,
-			appearance.glass == .regular || appearance.glass == .clear
-		else { return appearance }
-		var result = appearance
-		result.glass = .ultraThinMaterial
-		return result
+		return isEffectivelyOn
+			? settings.thumbOnAppearance
+			: settings.thumbAppearance
 	}
 
 	init(model: AppModel, settings: GlassLabSettings, device: LightDevice) {
@@ -425,22 +409,23 @@ struct PreviewLightCard: View {
 				placeholderView
 					.allowsHitTesting(false)
 			}
-			// The actual card, not a clone: it stays in the mirror window (whose
-			// glass is active) and simply moves with the pointer. The drag is
-			// vertical-only and the card scales down (a transform, not a
-			// reflow) so the cards around it stay visible.
-			cardWithAbility
-				.offset(isDragging ? dragOffset : .zero)
-				.rotationEffect(tiltAngle)
-				.scaleEffect(isDragging ? 0.8 : 1)
-				.animation(
-					.spring(response: 0.32, dampingFraction: 0.82),
-					value: isDragging
-				)
-				.animation(
-					.spring(response: 0.3, dampingFraction: 0.7),
-					value: dragRegistry.hoveredName
-				)
+			// The actual card, not a clone. Transform a parent wrapper rather than
+			// the card content itself, so the glass surface scales and tilts with
+			// the card (the glass effect ignores a transform on its own host view).
+			ZStack {
+				cardWithAbility
+			}
+			.offset(isDragging ? dragOffset : .zero)
+			.rotationEffect(tiltAngle)
+			.scaleEffect(isDragging ? 0.8 : 1)
+			.animation(
+				.spring(response: 0.32, dampingFraction: 0.82),
+				value: isDragging
+			)
+			.animation(
+				.spring(response: 0.3, dampingFraction: 0.7),
+				value: dragRegistry.hoveredName
+			)
 		}
 		.zIndex(isDragging ? 1 : 0)
 		.background {
