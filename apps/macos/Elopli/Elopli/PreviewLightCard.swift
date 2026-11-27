@@ -24,8 +24,6 @@ struct PreviewLightCard: View {
 	@State private var dragWindowOrigin: CGPoint?
 	@State private var dragStart: CGPoint?
 	@State private var dragTimer: Timer?
-	@State private var lastMouse: CGPoint?
-	@State private var lastMouseTime: Date?
 	@State private var cardFrame: CGRect = .zero
 
 	@Namespace private var namespace
@@ -74,8 +72,6 @@ struct PreviewLightCard: View {
 	private func beginDrag() {
 		dragAppearanceSnapshot = dragAppearance
 		dragStart = NSEvent.mouseLocation
-		lastMouse = dragStart
-		lastMouseTime = Date()
 		if let origin = labMirrorScreenPoint(
 			CGPoint(x: cardFrame.minX, y: cardFrame.maxY)
 		) {
@@ -113,10 +109,12 @@ struct PreviewLightCard: View {
 		)
 		.contentShape(Rectangle())
 		.opacity(isDragging ? 0 : 1)
+		.animation(.easeOut(duration: 0.18), value: isDragging)
 		.overlay {
 			// The base is a static placeholder: no pickup transform here.
 			placeholderView
 				.opacity(isDragging ? 1 : 0)
+				.animation(.easeOut(duration: 0.18), value: isDragging)
 				.allowsHitTesting(false)
 		}
 		.background {
@@ -147,8 +145,6 @@ struct PreviewLightCard: View {
 				isDragging = false
 				dragTimer?.invalidate()
 				dragTimer = nil
-				lastMouse = nil
-				lastMouseTime = nil
 				LabDragWindowController.shared.hide()
 			default:
 				break
@@ -165,37 +161,18 @@ struct PreviewLightCard: View {
 						let origin = dragWindowOrigin
 					else { return }
 					let mouse = NSEvent.mouseLocation
-					let now = Date()
-					var velocity = CGVector.zero
-					if let previous = lastMouse,
-						let previousTime = lastMouseTime
-					{
-						let elapsed = max(
-							0.001,
-							now.timeIntervalSince(previousTime)
-						)
-						velocity = CGVector(
-							dx: (mouse.x - previous.x) / CGFloat(elapsed),
-							dy: (mouse.y - previous.y) / CGFloat(elapsed)
-						)
-					}
-					lastMouse = mouse
-					lastMouseTime = now
 					DispatchQueue.main.async {
 						LabDragWindowController.shared.move(
 							to: CGPoint(
 								x: origin.x + mouse.x - start.x,
 								y: origin.y + mouse.y - start.y
-							),
-							velocity: velocity
+							)
 						)
 					}
 				}
 			} else {
 				dragTimer?.invalidate()
 				dragTimer = nil
-				lastMouse = nil
-				lastMouseTime = nil
 				LabDragWindowController.shared.hide()
 			}
 		}
