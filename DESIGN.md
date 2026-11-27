@@ -341,7 +341,7 @@ The low glow is absent when the light is off and the slider is not being dragged
 The card uses a frosted `.ultraThinMaterial` surface with layered highlights and a gradient rim; it has no drop shadow and no nested glass layer.
 The brightness and warmth tracks get glass backings, translucent colour fills, subtle sheen and rim light, and tinted interactive glass thumbs. The pulse range uses a glass track and glass low/peak thumbs.
 Using material for the card instead of `glassEffect` keeps the sliders' glass sampling clean and removes the dark seams that appeared between overlapping glass cards.
-The macOS app targets macOS 26 or later, the first release in the 2025 design language, so the glass APIs are available without a material fallback.
+The macOS app targets macOS 27 or later so it can use the whole Liquid Glass API, including App Kit's interactive glass effect that Apple introduced in macOS 27. There is no legacy material fallback.
 
 Durations in the pulse and sweep sheets accept `1.0s`, `500ms`, `10m`, `1h`, or a bare number as seconds, with a default of 1.0s.
 The CLI accepts the same forms.

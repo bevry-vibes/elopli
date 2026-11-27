@@ -4,7 +4,7 @@
 
 | Platform | Status | UI | Packaging |
 | --- | --- | --- | --- |
-| macOS 26+ | Implemented and hardware-tested | SwiftUI `MenuBarExtra`, `LSUIElement`, App Intents | Local app bundle; Developer ID/notarization still open |
+| macOS 27+ | Implemented and hardware-tested | SwiftUI `MenuBarExtra`, `LSUIElement`, App Intents, Liquid Glass | Local app bundle; Developer ID/notarization still open |
 | Windows 10 1809+ x64 | Implemented; hardware discovery verified | Rust Win32 tray panel with GDI+ rendering | Portable ZIP and generated Scoop manifest; Authenticode open |
 | Linux (Fedora/Ubuntu) | Implemented and hardware-tested on Fedora 45; Ubuntu/KDE and release publication open | Rust `gtk4-rs` with `ksni` | Portable tarball and AppImage; local AppImage installed through Soar; Flatpak is shelved |
 

@@ -22,6 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 	}
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
+		if CommandLine.arguments.contains("--lab-dark") {
+			NSApp.appearance = NSAppearance(named: .darkAqua)
+		}
 		guard CommandLine.arguments.contains("--smoke-test") else { return }
 		Task.detached {
 			do {

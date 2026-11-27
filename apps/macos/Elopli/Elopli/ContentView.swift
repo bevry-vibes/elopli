@@ -2,8 +2,16 @@ import AppKit
 import Combine
 import SwiftUI
 
+enum ContentViewMode {
+	case original
+	case preview
+}
+
 struct ContentView: View {
 	@ObservedObject var model: AppModel
+	var mode: ContentViewMode = .original
+	var settings: GlassLabSettings? = nil
+	@Environment(\.openWindow) private var openWindow
 	@AppStorage("ElopliMonochromeIcon") private var monochromeIcon = false
 	@State private var contentHeight: CGFloat = 500
 
@@ -27,7 +35,15 @@ struct ContentView: View {
 			content
 		}
 		.padding(18)
-		.frame(width: 460)
+		.frame(width: mode == .preview ? 540 : 460)
+		.background {
+			if let settings {
+				LabWindowBackdrop(
+					choice: settings.backdrop,
+					role: mode == .preview ? .mirror : .main
+				)
+			}
+		}
 		.onAppear {
 			model.reconcileCommandState()
 			Task { await model.refresh() }
@@ -74,8 +90,14 @@ struct ContentView: View {
 			Button {
 				Task { await model.scan() }
 			} label: {
-				Image(systemName: "dot.radiowaves.left.and.right")
-					.foregroundStyle(model.isScanWindow ? Color.green : Color.primary)
+				Group {
+					if model.isScanWindow {
+						Image(systemName: "dot.radiowaves.left.and.right")
+							.foregroundStyle(Color.green)
+					} else {
+						Image(systemName: "dot.radiowaves.left.and.right")
+					}
+				}
 			}
 			.buttonStyle(.borderless)
 			.help(
@@ -97,6 +119,19 @@ struct ContentView: View {
 			}
 			.buttonStyle(.borderless)
 			.help("All Off")
+			Button {
+				for role in [LabWindowRole.controls, .mirror] {
+					labOpenWindow(
+						id: role.windowID,
+						autosaveName: role.autosaveName,
+						openWindow: openWindow
+					)
+				}
+			} label: {
+				Image(systemName: "flask")
+			}
+			.buttonStyle(.borderless)
+			.help("Open Liquid Glass Lab")
 			Menu {
 				Toggle("Monochrome Icon", isOn: $monochromeIcon)
 				Divider()
@@ -144,11 +179,27 @@ struct ContentView: View {
 			ScrollView {
 				VStack(alignment: .leading, spacing: 12) {
 					ForEach(model.devices) { device in
-						LightCardView(model: model, device: device)
+						if mode == .preview, let settings {
+							PreviewLightCard(
+								model: model,
+								settings: settings,
+								device: device
+							)
+						} else {
+							LightCardView(model: model, device: device)
+						}
 					}
 					footer
 						.padding(.top, 2)
 				}
+				.padding(
+					 EdgeInsets(
+						top: mode == .preview ? 30 : 20,
+						leading: 20,
+						bottom: mode == .preview ? 60 : 30,
+						trailing: 20
+					)
+				)
 				.background {
 					GeometryReader { geometry in
 						Color.clear.preference(

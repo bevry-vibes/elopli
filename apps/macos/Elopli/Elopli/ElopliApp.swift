@@ -15,10 +15,43 @@ enum MenuBarIcon {
 	}()
 }
 
+/// The menu bar item is alive at launch, so it can open the spike window for
+/// visual checks without any UI scripting: `Elopli --glass-lab`.
+private struct MenuBarLabel: View {
+	@Environment(\.openWindow) private var openWindow
+	@State private var didOpenLab = false
+	let monochrome: Bool
+
+	var body: some View {
+		Group {
+			if monochrome {
+				Image(systemName: "lightbulb")
+			} else {
+				Image(nsImage: MenuBarIcon.colorful)
+			}
+		}
+		.accessibilityLabel("Elopli")
+		.onAppear {
+			guard !didOpenLab,
+				CommandLine.arguments.contains("--glass-lab")
+			else { return }
+			didOpenLab = true
+			for role in [LabWindowRole.controls, .mirror] {
+				labOpenWindow(
+					id: role.windowID,
+					autosaveName: role.autosaveName,
+					openWindow: openWindow
+				)
+			}
+		}
+	}
+}
+
 @main
 struct ElopliApp: App {
 	@NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 	@StateObject private var model = AppModel()
+	@StateObject private var labSettings = GlassLabSettings()
 	@AppStorage("ElopliMonochromeIcon") private var monochromeIcon = false
 
 	init() {
@@ -28,19 +61,25 @@ struct ElopliApp: App {
 
 	var body: some Scene {
 		MenuBarExtra {
-			ContentView(model: model)
+			ContentView(model: model, settings: labSettings)
 				.onAppear {
 					appDelegate.model = model
 				}
 		} label: {
-			if monochromeIcon {
-				Image(systemName: "lightbulb")
-					.accessibilityLabel("Elopli")
-			} else {
-				Image(nsImage: MenuBarIcon.colorful)
-					.accessibilityLabel("Elopli")
-			}
+			MenuBarLabel(monochrome: monochromeIcon)
 		}
 		.menuBarExtraStyle(.window)
+
+		WindowGroup(id: "glass-lab") {
+			GlassLabView(settings: labSettings)
+		}
+
+		WindowGroup(id: "glass-lab-mirror") {
+			ContentView(
+				model: model,
+				mode: .preview,
+				settings: labSettings
+			)
+		}
 	}
 }
