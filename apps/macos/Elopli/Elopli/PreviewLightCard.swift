@@ -24,6 +24,9 @@ struct PreviewLightCard: View {
 	@State private var dragWindowOrigin: CGPoint?
 	@State private var dragStart: CGPoint?
 	@State private var dragTimer: Timer?
+	@State private var dragToken: UUID?
+	@State private var isEndingDrag = false
+	@State private var dragTranslation: CGSize = .zero
 	@State private var cardFrame: CGRect = .zero
 
 	@Namespace private var namespace
@@ -70,31 +73,80 @@ struct PreviewLightCard: View {
 	}
 
 	private func beginDrag() {
+		guard !isDragging else { return }
+		isEndingDrag = false
 		dragAppearanceSnapshot = dragAppearance
 		dragStart = NSEvent.mouseLocation
 		// The floating window has a 20 pt margin for the shadow, so offset the
 		// origin to put the visible card exactly over the base card's frame.
 		let margin: CGFloat = 20
-		if let origin = labMirrorScreenPoint(
+		let origin = labMirrorScreenPoint(
 			CGPoint(
 				x: cardFrame.minX - margin,
 				y: cardFrame.maxY + margin
 			)
-		) {
-			dragWindowOrigin = origin
-			LabDragWindowController.shared.show(
-				AnyView(dragPreview),
-				at: origin,
-				size: CGSize(
-					width: cardFrame.width + margin * 2,
-					height: cardFrame.height + margin * 2
-				),
-				scale: 0.92,
-				rotation: .degrees(-2),
-				animation: .spring(response: 0.4, dampingFraction: 0.85)
-			)
-		}
+		) ?? NSEvent.mouseLocation
+		dragWindowOrigin = origin
+		dragToken = LabDragWindowController.shared.show(
+			AnyView(dragPreview),
+			at: origin,
+			size: CGSize(
+				width: max(440, cardFrame.width + margin * 2),
+				height: max(160, cardFrame.height + margin * 2)
+			),
+			scale: 0.92,
+			rotation: .degrees(-2),
+			animation: .spring(response: 0.4, dampingFraction: 0.85)
+		)
 		isDragging = true
+	}
+
+	private func endDrag() {
+		guard isDragging, !isEndingDrag else { return }
+		isEndingDrag = true
+		dragTimer?.invalidate()
+		dragTimer = nil
+		let end = CGPoint(
+			x: cardFrame.minX + dragTranslation.width,
+			y: cardFrame.minY + dragTranslation.height
+		)
+		// Dropping on the card's own placeholder is a no-op: return to the
+		// original frame instead of treating another card as the target.
+		let isSelfDrop = cardFrame.contains(end)
+		if !isSelfDrop,
+			let target = LabDragRegistry.shared.frames.first(where: { name, frame in
+				name != device.name && frame.contains(end)
+			})?.key
+		{
+			withAnimation(settings.dropAnimation.animation) {
+				model.moveDevice(device.name, onto: target)
+			}
+			// Frame observers update after layout. Reassign the positional
+			// frames to the new device order now, so a quick second drag uses
+			// the committed order rather than stale geometry.
+			let slots = LabDragRegistry.shared.frames.values
+				.sorted { $0.minY < $1.minY }
+			for (device, frame) in zip(model.devices, slots) {
+				LabDragRegistry.shared.frames[device.name] = frame
+			}
+		}
+		if let token = dragToken {
+			LabDragWindowController.shared.settle(
+				token: token,
+				to: isSelfDrop ? dragWindowOrigin : nil,
+				animation: .spring(response: 0.4, dampingFraction: 0.85)
+			) {
+				self.isDragging = false
+				self.isEndingDrag = false
+				self.dragToken = nil
+				self.dragTranslation = .zero
+			}
+		} else {
+			LabDragWindowController.shared.hide()
+			isDragging = false
+			isEndingDrag = false
+			dragTranslation = .zero
+		}
 	}
 
 	private var cardContent: some View {
@@ -146,10 +198,9 @@ struct PreviewLightCard: View {
 			case .initial, .active:
 				isDragging = true
 			case .ended, .dataTransferCompleted:
-				isDragging = false
 				dragTimer?.invalidate()
 				dragTimer = nil
-				LabDragWindowController.shared.hide()
+				endDrag()
 			default:
 				break
 			}
@@ -161,29 +212,42 @@ struct PreviewLightCard: View {
 					withTimeInterval: 1 / 60,
 					repeats: true
 				) { _ in
+					// A cancelled native drag may never report an end phase.
+					// Release of the mouse button is the reliable signal.
+					guard NSEvent.pressedMouseButtons & 1 != 0 else {
+						DispatchQueue.main.async { self.endDrag() }
+						return
+					}
 					guard let start = dragStart,
 						let origin = dragWindowOrigin
 					else { return }
 					let mouse = NSEvent.mouseLocation
+					let translation = CGSize(
+						width: mouse.x - start.x,
+						height: mouse.y - start.y
+					)
+					dragTranslation = translation
+					guard let token = dragToken else { return }
 					DispatchQueue.main.async {
 						LabDragWindowController.shared.move(
 							to: CGPoint(
-								x: origin.x + mouse.x - start.x,
-								y: origin.y + mouse.y - start.y
-							)
+								x: origin.x + translation.width,
+								y: origin.y + translation.height
+							),
+							token: token
 						)
 					}
 				}
 			} else {
 				dragTimer?.invalidate()
 				dragTimer = nil
-				LabDragWindowController.shared.hide()
+				LabDragWindowController.shared.hide(token: dragToken)
 			}
 		}
 		.onDisappear {
 			dragTimer?.invalidate()
 			dragTimer = nil
-			LabDragWindowController.shared.hide()
+			LabDragWindowController.shared.hide(token: dragToken)
 		}
 		.onTapGesture {
 			model.reconcileCommandState()
@@ -196,7 +260,7 @@ struct PreviewLightCard: View {
 			model.setCardHover(device.name, hovering: hovering)
 		}
 		.dropDestination(for: String.self) { items, _ in
-			guard let name = items.first else { return false }
+			guard let name = items.first, name != device.name else { return false }
 			withAnimation(settings.dropAnimation.animation) {
 				model.moveDevice(name, onto: device.name)
 			}

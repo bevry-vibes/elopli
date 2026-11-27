@@ -167,6 +167,14 @@ Unchanged: Rust core/session, CLI, Windows/Linux apps, production card and slide
 - Added a subtle velocity-driven wobble using builtin springs: pointer speed feeds a small lean (max 0.45 degrees) and stretch (max 0.4%) on the lifted card. There is no builtin jello/velocity distortion, so this is a deliberately restrained approximation.
 - Added `robot.md`, referenced from `AGENTS.md`, recording the OpenCode desktop permission model, PATH setup, window discovery, `cliclick` drag commands, screen capture, recording frame extraction, and persisted-frame repair.
 
+## Ordered moves, put-down and drag robustness
+
+- Dropping now inserts before the target when it is higher in the list and after it when lower, in both the Rust session and the macOS model, so intervening cards shift rather than swapping two entries.
+- Dropping on the card's own placeholder is an explicit no-op and settles the lifted card back to its original frame.
+- The floating drag window is token-scoped, so a stale session-end event cannot hide a newer drag. A per-drag token also gates position updates.
+- Release now reverses the pickup transform at the drop position before removing the floating window, giving a put-down transition matching the lift.
+- Card frames are reassigned to the committed device order at mouse-up, so a fast second drag does not use stale geometry. A mouse-button watchdog ends drags whose native session is cancelled without an end phase, fixing stuck placeholders.
+
 ## Risks
 
 - Tint and interactivity are composed onto a single `Glass` value from independent switches, so every base style can be tinted and interactive together; the material layer is a separate backing.

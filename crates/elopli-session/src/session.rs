@@ -799,7 +799,11 @@ impl Session {
 		if from == to {
 			return Ok(false);
 		}
-		self.devices.swap(from, to);
+		// Insert before the target when it is higher in the list, and after it
+		// when it is lower, so a move shifts the intervening devices rather
+		// than swapping just two of them.
+		let device = self.devices.remove(from);
+		self.devices.insert(to, device);
 		let names = self
 			.devices
 			.iter()

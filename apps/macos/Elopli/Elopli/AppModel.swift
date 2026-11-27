@@ -497,7 +497,10 @@ final class AppModel: ObservableObject {
 		else {
 			return
 		}
-		devices.swapAt(from, to)
+		// Match the session's ordered move: remove then insert at the target,
+		// shifting the devices in between instead of swapping two entries.
+		let device = devices.remove(at: from)
+		devices.insert(device, at: to)
 		try? session?.moveDevice(name: name, onto: target)
 	}
 
