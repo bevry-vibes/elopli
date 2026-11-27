@@ -7,6 +7,9 @@ import SwiftUI
 final class LabDragRegistry: ObservableObject {
 	static let shared = LabDragRegistry()
 	@Published var hoveredName: String?
+	/// Every card that would be displaced by the pending reorder, all of which
+	/// tilt while the drag is over a target.
+	@Published var relocatedNames: Set<String> = []
 	var frames: [String: CGRect] = [:]
 }
 

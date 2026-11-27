@@ -33,11 +33,13 @@ struct PreviewLightCard: View {
 		CGSize(width: 0, height: -dragTranslation.height)
 	}
 
-	/// The lifted card tilts left; the card under it tilts the same way to show
-	/// it is the ready drop target.
+	/// The lifted card tilts left; every card that the pending reorder would
+	/// displace tilts the same way to show it is moving.
 	private var tiltAngle: Angle {
 		if isDragging { return .degrees(-2) }
-		if dragRegistry.hoveredName == device.name { return .degrees(-2) }
+		if dragRegistry.relocatedNames.contains(device.name) {
+			return .degrees(-2)
+		}
 		return .zero
 	}
 
@@ -134,6 +136,7 @@ struct PreviewLightCard: View {
 		dragStart = NSEvent.mouseLocation
 		dragTranslation = .zero
 		dragRegistry.hoveredName = nil
+		dragRegistry.relocatedNames = []
 	}
 
 	private func endDrag() {
@@ -147,9 +150,22 @@ struct PreviewLightCard: View {
 				model.moveDevice(device.name, onto: target)
 			}
 			dragRegistry.hoveredName = nil
+			dragRegistry.relocatedNames = []
 			isDragging = false
 			dragTranslation = .zero
 		}
+	}
+
+	/// The cards that shift when this card is moved onto `target`, excluding the
+	/// dragged card itself.
+	private func relocatedNames(towards target: String?) -> Set<String> {
+		guard let target,
+			let from = model.devices.firstIndex(where: { $0.name == device.name }),
+			let to = model.devices.firstIndex(where: { $0.name == target }),
+			from != to
+		else { return [] }
+		let indexes = from < to ? (from + 1)...to : to...(from - 1)
+		return Set(indexes.map { model.devices[$0].name })
 	}
 
 	/// The card's actual visual content — header, sliders and footer wrapped in
@@ -225,13 +241,19 @@ struct PreviewLightCard: View {
 						width: mouse.x - start.x,
 						height: mouse.y - start.y
 					)
-					// The target is whatever card the pointer is over.
+					// The target is whatever card the pointer is over; every card
+					// between the dragged card and the target shifts, so they all
+					// tilt.
 					if let mouse = labMirrorGlobalMouse() {
 						let hovered = dragRegistry.frames.first(where: { name, frame in
 							name != device.name && frame.contains(mouse)
 						})?.key
 						if dragRegistry.hoveredName != hovered {
 							dragRegistry.hoveredName = hovered
+						}
+						let relocated = relocatedNames(towards: hovered)
+						if dragRegistry.relocatedNames != relocated {
+							dragRegistry.relocatedNames = relocated
 						}
 					}
 				}
