@@ -191,14 +191,6 @@ struct PreviewLightCard: View {
 		// leave the glass anchored to its untransformed bounds.
 		.scaleEffect(isDragging ? 0.8 : 1)
 		.rotationEffect(tiltAngle)
-		.animation(
-			.spring(response: 0.32, dampingFraction: 0.82),
-			value: isDragging
-		)
-		.animation(
-			.spring(response: 0.3, dampingFraction: 0.7),
-			value: dragRegistry.hoveredName
-		)
 		.modifier(
 			GlassLabSurface(
 				appearance: appearance,
@@ -207,6 +199,17 @@ struct PreviewLightCard: View {
 				glassScale: isDragging ? 0.8 : 1,
 				glassRotation: tiltAngle
 			)
+		)
+		// Animate after the surface modifier so the content transform and the
+		// glass shape change in the same transaction; otherwise the content
+		// springs while the glass jumps, which reads as tearing.
+		.animation(
+			.spring(response: 0.32, dampingFraction: 0.82),
+			value: isDragging
+		)
+		.animation(
+			.spring(response: 0.3, dampingFraction: 0.7),
+			value: dragRegistry.hoveredName
 		)
 	}
 
