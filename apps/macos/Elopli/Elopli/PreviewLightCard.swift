@@ -109,12 +109,12 @@ struct PreviewLightCard: View {
 		)
 		.contentShape(Rectangle())
 		.opacity(isDragging ? 0 : 1)
-		.animation(.easeOut(duration: 0.18), value: isDragging)
+		.animation(.easeOut(duration: 0.4), value: isDragging)
 		.overlay {
 			// The base is a static placeholder: no pickup transform here.
 			placeholderView
 				.opacity(isDragging ? 1 : 0)
-				.animation(.easeOut(duration: 0.18), value: isDragging)
+				.animation(.easeOut(duration: 0.4), value: isDragging)
 				.allowsHitTesting(false)
 		}
 		.background {
