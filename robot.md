@@ -2,14 +2,14 @@
 
 This project's harness is **OpenCode desktop**. Grant Accessibility / Apple-event permission to OpenCode desktop itself, not to a terminal or shell app — that avoids having to authorise every terminal app. The same permission covers `osascript` (System Events) and `cliclick` launched from the shell.
 
-Before any automation that moves the pointer, types, captures the screen, or relaunches an app, give an unmistakable three-beat notice: one beep, three seconds, another beep, three seconds, a third beep, then start. Play a success sound when the automation finishes.
+Before any automation that moves the pointer, types, captures the screen, or relaunches an app, give a three-beat notice: one beep, one second, another beep, one second, a third beep, then start. When it finishes, play two beeps — the normal beep followed by the success beep.
 
 ```sh
-afplay /System/Library/Sounds/Glass.aiff && sleep 3 \
-  && afplay /System/Library/Sounds/Glass.aiff && sleep 3 \
+afplay /System/Library/Sounds/Glass.aiff && sleep 1 \
+  && afplay /System/Library/Sounds/Glass.aiff && sleep 1 \
   && afplay /System/Library/Sounds/Glass.aiff
 # ... automation ...
-afplay /System/Library/Sounds/Ping.aiff   # success
+afplay /System/Library/Sounds/Glass.aiff && afplay /System/Library/Sounds/Ping.aiff
 ```
 
 ## PATH after a harness restart

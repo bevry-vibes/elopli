@@ -112,15 +112,15 @@ struct PreviewLightCard: View {
 		)
 		// Dropping on the card's own placeholder is a no-op: return to the
 		// original frame instead of treating another card as the target.
-		let isSelfDrop = cardFrame.contains(end)
-		if !isSelfDrop,
-			let target = LabDragRegistry.shared.frames.first(where: { name, frame in
+		let target = cardFrame.contains(end)
+			? nil
+			: LabDragRegistry.shared.frames.first(where: { name, frame in
 				name != device.name && frame.contains(end)
 			})?.key
-		{
-			withAnimation(settings.dropAnimation.animation) {
-				model.moveDevice(device.name, onto: target)
-			}
+		// No other card under the pointer means the card goes back where it
+		// came from — animate the lift down at its original frame.
+		let isSelfDrop = target == nil
+		if let target {
 			// Frame observers update after layout. Reassign the positional
 			// frames to the new device order now, so a quick second drag uses
 			// the committed order rather than stale geometry.

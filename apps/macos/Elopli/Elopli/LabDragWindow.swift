@@ -8,10 +8,10 @@ final class LabDragRegistry {
 	var frames: [String: CGRect] = [:]
 }
 
-/// Shared lift state so the controller can transform the card on pickup and
-/// reverse the same transform on put-down.
+/// Explicit lift progress, stepped by the controller so the transform is
+/// smooth in the separate hosting view.
 final class LabDragLift: ObservableObject {
-	@Published var lifted = false
+	@Published var progress: Double = 0
 }
 
 /// Hosts the lifted card in its own borderless window. A view inside the
@@ -22,6 +22,9 @@ final class LabDragWindowController {
 
 	private var window: NSWindow?
 	private var token: UUID?
+	private var animationTimer: Timer?
+	private var targetScale: CGFloat = 1
+	private var targetRotation: Angle = .zero
 	let lift = LabDragLift()
 
 	@discardableResult
@@ -36,15 +39,16 @@ final class LabDragWindowController {
 		hide()
 		let token = UUID()
 		self.token = token
-		lift.lifted = false
+		targetScale = scale
+		targetRotation = rotation
+		lift.progress = 0
 
 		let hosting = NSHostingView(
 			rootView: LabAnimatedDragView(
 				content: view,
 				lift: lift,
 				scale: scale,
-				rotation: rotation,
-				animation: animation
+				rotation: rotation
 			)
 		)
 		hosting.frame = NSRect(origin: .zero, size: size)
@@ -65,23 +69,21 @@ final class LabDragWindowController {
 		window.orderFrontRegardless()
 		self.window = window
 
-		// Start a tick later so the view renders at the base frame first.
-		DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-			guard self.token == token else { return }
-			withAnimation(animation) { self.lift.lifted = true }
+		animate(duration: 0.4) { progress in
+			self.lift.progress = progress
 		}
 		return token
 	}
 
-	/// Position follows the pointer directly. The token ignores events from a
+	/// Position follows the pointer directly; the token ignores events from a
 	/// drag that has already ended.
 	func move(to origin: CGPoint, token: UUID) {
 		guard self.token == token, let window else { return }
 		window.setFrameOrigin(origin)
 	}
 
-	/// Reverse the pickup transform at the drop position, then remove the
-	/// floating window and reveal the card in its new place.
+	/// Reverse the pickup transform at the drop position (or back at the
+	/// original frame for a self-drop), then reveal the card in its new place.
 	func settle(
 		token: UUID,
 		to origin: CGPoint?,
@@ -92,44 +94,75 @@ final class LabDragWindowController {
 			completion()
 			return
 		}
-		if let origin {
-			NSAnimationContext.runAnimationGroup { context in
-				context.duration = 0.4
-				context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-				window.animator().setFrameOrigin(origin)
+		let startOrigin = window.frame.origin
+		let from = lift.progress
+		animate(duration: 0.4) { progress in
+			self.lift.progress = from * (1 - progress)
+			if let origin {
+				window.setFrameOrigin(
+					CGPoint(
+						x: startOrigin.x
+							+ (origin.x - startOrigin.x) * CGFloat(progress),
+						y: startOrigin.y
+							+ (origin.y - startOrigin.y) * CGFloat(progress)
+					)
+				)
 			}
-		}
-		withAnimation(animation) { lift.lifted = false }
-		DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-			guard self.token == token else { return }
-			window.orderOut(nil)
-			self.window = nil
-			self.token = nil
+		} completion: {
+			self.hide(token: token)
 			completion()
 		}
 	}
 
 	func hide(token: UUID? = nil) {
 		if let token, token != self.token { return }
+		animationTimer?.invalidate()
+		animationTimer = nil
 		window?.orderOut(nil)
 		window = nil
 		self.token = nil
+		lift.progress = 0
+	}
+
+	private func animate(
+		duration: Double,
+		step: @escaping (Double) -> Void,
+		completion: (() -> Void)? = nil
+	) {
+		animationTimer?.invalidate()
+		let start = Date()
+		animationTimer = Timer.scheduledTimer(
+			withTimeInterval: 1 / 60,
+			repeats: true
+		) { timer in
+			let progress = min(1, Date().timeIntervalSince(start) / duration)
+			DispatchQueue.main.async {
+				step(Self.ease(progress))
+				if progress >= 1 {
+					timer.invalidate()
+					self.animationTimer = nil
+					completion?()
+				}
+			}
+		}
+	}
+
+	private static func ease(_ p: Double) -> Double {
+		p < 0.5 ? 2 * p * p : 1 - pow(-2 * p + 2, 2) / 2
 	}
 }
 
-/// Starts at the base card's exact frame and transforms into the lifted card,
-/// then reverses the same transform on put-down.
+/// Transform driven by the controller's progress, with no reliance on a
+/// SwiftUI transaction crossing into the separate hosting window.
 private struct LabAnimatedDragView: View {
 	let content: AnyView
 	@ObservedObject var lift: LabDragLift
 	let scale: CGFloat
 	let rotation: Angle
-	let animation: Animation?
 
 	var body: some View {
 		content
-			.scaleEffect(lift.lifted ? scale : 1)
-			.rotationEffect(lift.lifted ? rotation : .zero)
-			.animation(animation, value: lift.lifted)
+			.scaleEffect(1 - (1 - scale) * lift.progress)
+			.rotationEffect(.degrees(rotation.degrees * lift.progress))
 	}
 }
