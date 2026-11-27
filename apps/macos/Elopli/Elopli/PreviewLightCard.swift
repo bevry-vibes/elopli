@@ -415,6 +415,9 @@ struct PreviewLightCard: View {
 			ZStack {
 				cardWithAbility
 			}
+			// Flatten the card (glass included) before transforming, so the glass
+			// surface and highlight scale/tilt with the card as one image.
+			.compositingGroup()
 			.offset(isDragging ? dragOffset : .zero)
 			.rotationEffect(tiltAngle)
 			.scaleEffect(isDragging ? 0.8 : 1)
