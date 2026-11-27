@@ -1,9 +1,8 @@
-use std::cell::{Cell, RefCell};
-use std::rc::{Rc, Weak};
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use elopli_core::{PowerOnBehavior, warmth_to_mired};
-use elopli_session::{DiscoveryRow, DiscoveryState};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
@@ -17,7 +16,6 @@ pub enum SheetKind {
 	PowerOn { name: String },
 	Pulse { names: Vec<String> },
 	Sweep { names: Vec<String> },
-	Discovery,
 }
 
 pub struct Sheet {
@@ -30,7 +28,6 @@ enum Content {
 	PowerOn,
 	Pulse(PulseContent),
 	Sweep(SweepContent),
-	Discovery(DiscoveryContent),
 }
 
 struct PulseContent {
@@ -53,21 +50,11 @@ struct SweepContent {
 	started_at: Rc<Cell<Option<Instant>>>,
 }
 
-struct DiscoveryContent {
-	app: Weak<App>,
-	list: gtk::ListBox,
-	spinner: gtk::Spinner,
-	scan: gtk::Button,
-	empty: gtk::Label,
-	fingerprint: RefCell<String>,
-}
-
 impl Sheet {
 	pub fn sync(&self, app: &App) {
 		match &self.content {
 			Content::Pulse(content) => content.sync(app),
 			Content::Sweep(content) => content.sync(app),
-			Content::Discovery(content) => content.sync(app),
 			Content::Rename | Content::PowerOn => {}
 		}
 	}
@@ -84,7 +71,7 @@ impl Sheet {
 					app.command(Command::CancelAnimations(content.names.clone()));
 				}
 			}
-			Content::Rename | Content::PowerOn | Content::Discovery(_) => {}
+			Content::Rename | Content::PowerOn => {}
 		}
 	}
 }
@@ -95,7 +82,6 @@ pub fn open(app: &Rc<App>, kind: SheetKind) -> Rc<Sheet> {
 		SheetKind::PowerOn { name } => open_power_on(app, &name),
 		SheetKind::Pulse { names } => open_pulse(app, names),
 		SheetKind::Sweep { names } => open_sweep(app, names),
-		SheetKind::Discovery => open_discovery(app),
 	}
 }
 
@@ -183,98 +169,6 @@ impl SweepContent {
 		self.primary.set_label("Sweep");
 		self.primary.set_sensitive(true);
 	}
-}
-
-impl DiscoveryContent {
-	fn sync(&self, app: &App) {
-		let snapshot = app.current_snapshot();
-		let fingerprint = snapshot
-			.discovery_rows
-			.iter()
-			.map(|row| {
-				format!(
-					"{}|{}|{}|{:?}",
-					row.id, row.name, row.needs_update, row.state
-				)
-			})
-			.collect::<Vec<_>>()
-			.join("\n");
-		if *self.fingerprint.borrow() != fingerprint {
-			*self.fingerprint.borrow_mut() = fingerprint;
-			while let Some(child) = self.list.first_child() {
-				self.list.remove(&child);
-			}
-			self.empty.set_visible(snapshot.discovery_rows.is_empty());
-			for row in &snapshot.discovery_rows {
-				self.list.append(&discovery_row(row, &self.app));
-			}
-		}
-		self.spinner.set_spinning(snapshot.scanning);
-		self.spinner.set_visible(snapshot.scanning);
-		self.scan.set_sensitive(!snapshot.scanning);
-	}
-}
-
-fn discovery_row(row: &DiscoveryRow, app: &Weak<App>) -> gtk::Box {
-	let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-	line.set_margin_top(4);
-	line.set_margin_bottom(4);
-	line.set_margin_start(4);
-	line.set_margin_end(4);
-
-	let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
-	text.set_hexpand(true);
-	let name = gtk::Label::new(Some(&row.name));
-	name.set_xalign(0.0);
-	name.set_ellipsize(gtk::pango::EllipsizeMode::End);
-	let detail = gtk::Label::new(Some(&row.detail));
-	detail.set_xalign(0.0);
-	detail.set_ellipsize(gtk::pango::EllipsizeMode::End);
-	detail.add_css_class("elopli-discovery-detail");
-	text.append(&name);
-	text.append(&detail);
-	line.append(&text);
-
-	let button = gtk::Button::new();
-	match row.state {
-		DiscoveryState::New => {
-			button.set_label("Add");
-			button.add_css_class("suggested-action");
-			if let Some(device) = row.discovered.clone() {
-				let app = app.clone();
-				button.connect_clicked(move |_| {
-					if let Some(app) = app.upgrade() {
-						app.command(Command::AddDiscovered(device.clone()));
-					}
-				});
-			}
-		}
-		DiscoveryState::Added if row.needs_update => {
-			button.set_label("Update");
-			if let Some(device) = row.discovered.clone() {
-				let app = app.clone();
-				button.connect_clicked(move |_| {
-					if let Some(app) = app.upgrade() {
-						app.command(Command::UpdateDiscovered(device.clone()));
-					}
-				});
-			}
-		}
-		DiscoveryState::Added => {
-			button.set_label("Added");
-			button.set_sensitive(false);
-		}
-		DiscoveryState::Missing => {
-			button.set_label("Missing");
-			button.add_css_class("elopli-missing");
-			button.set_sensitive(false);
-			button.set_tooltip_text(Some(
-				"Power-cycle the light, wait for it to reconnect, then scan again.",
-			));
-		}
-	}
-	line.append(&button);
-	line
 }
 
 fn open_rename(app: &Rc<App>, name: &str) -> Rc<Sheet> {
@@ -706,73 +600,6 @@ fn open_sweep(app: &Rc<App>, names: Vec<String>) -> Rc<Sheet> {
 			started_at,
 		}),
 	});
-	present(&window, app);
-	sheet
-}
-
-fn open_discovery(app: &Rc<App>) -> Rc<Sheet> {
-	let (window, body, buttons) = sheet_window(app, "Discover Lights");
-
-	let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-	let hint = gtk::Label::new(Some("Lights on the local network"));
-	hint.set_xalign(0.0);
-	hint.set_hexpand(true);
-	hint.add_css_class("elopli-hint");
-	let spinner = gtk::Spinner::new();
-	let scan = gtk::Button::with_label("Scan Again");
-	header.append(&hint);
-	header.append(&spinner);
-	header.append(&scan);
-	body.append(&header);
-
-	let list = gtk::ListBox::new();
-	list.set_selection_mode(gtk::SelectionMode::None);
-	list.add_css_class("boxed-list");
-	let scrolled = gtk::ScrolledWindow::builder()
-		.min_content_height(260)
-		.max_content_height(360)
-		.child(&list)
-		.build();
-	body.append(&scrolled);
-	let empty = gtk::Label::new(Some(
-		"No lights found. Power-cycle a light, wait for it to reconnect, then scan again.",
-	));
-	empty.add_css_class("elopli-hint");
-	empty.set_wrap(true);
-	empty.set_xalign(0.0);
-	body.append(&empty);
-
-	let close = gtk::Button::with_label("Close");
-	buttons.append(&close);
-	{
-		let weak = Rc::downgrade(app);
-		close.connect_clicked(move |_| {
-			if let Some(app) = weak.upgrade() {
-				app.close_sheet();
-			}
-		});
-	}
-	{
-		let weak = Rc::downgrade(app);
-		scan.connect_clicked(move |_| {
-			if let Some(app) = weak.upgrade() {
-				app.command(Command::Scan);
-			}
-		});
-	}
-
-	let sheet = Rc::new(Sheet {
-		window: window.clone(),
-		content: Content::Discovery(DiscoveryContent {
-			app: Rc::downgrade(app),
-			list,
-			spinner,
-			scan,
-			empty,
-			fingerprint: RefCell::new(String::new()),
-		}),
-	});
-	sheet.sync(app);
 	present(&window, app);
 	sheet
 }

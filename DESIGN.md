@@ -2,7 +2,7 @@
 
 Assisted-by: OpenCode · DeepSeek V4.1 Flash <opencode-opencodego-deepseekv41flash@local>
 
-**Status:** evergreen design reference · last revised 2026-11-26 · product name: Elopli · core: Rust · UIs: macOS SwiftUI, Windows Win32/GDI+, Linux GTK4.
+**Status:** evergreen design reference · last revised 2026-11-27 · product name: Elopli · core: Rust · UIs: macOS SwiftUI, Windows Win32/GDI+, Linux GTK4.
 
 This document records what is true now, why it is true, and what would make us revisit it.
 It is not a changelog.
@@ -42,7 +42,7 @@ Non-goals:
 | CLI | Rust | Non-interactive, scriptable, usable from Shortcuts and the shell. |
 | macOS UI | SwiftUI `MenuBarExtra` with `LSUIElement` | Native menu-bar app with no Dock icon. |
 | Rust to Swift bridge | UniFFI | Generated bindings keep the boundary explicit. |
-| Shared session layer | Rust `elopli-session` | Grouping, refresh revisions, slider coalescing, discovery rows, and animation hand-off live in one place. |
+| Shared session layer | Rust `elopli-session` | Grouping, refresh revisions, slider coalescing, automatic discovery, and animation hand-off live in one place. |
 | Windows UI | Rust with the `windows` crate, Win32 tray/popup, and GDI+ panel rendering | Native tray app with no runtime dependency. Direct2D HWND targets did not present on the Windows 11 test machine; GDI+ is the reliable v1 renderer. |
 | Linux UI | Rust with `gtk4-rs` and `ksni` | Native StatusNotifierItem tray panel; GTK4 matches the desktop theme and keeps the AppImage dependency set small. GNOME needs the AppIndicator extension. |
 | Linux packaging | Portable tarball; AppImage built with `appimagetool` when available, distributed through Soar | Flatpak is shelved. The tarball keeps Fedora builds usable before the AppImage recipe is released. |
@@ -51,7 +51,7 @@ Non-goals:
 
 The CLI is a thin wrapper around the core.
 The core owns validation, transport, discovery, registry persistence, and animation; it depends on platform services such as `dirs`, `mdns-sd`, file locks, and `curl` only through the transport layer.
-The session layer owns grouping, live slider writes, config reloads, refresh revisions, discovery presentation, and animation state.
+The session layer owns grouping, live slider writes, config reloads, refresh revisions, automatic discovery, and animation state.
 All three apps render a `SessionSnapshot` and send commands to a worker thread.
 The macOS app reaches the shared session through UniFFI.
 A UI may present state, but it must not implement protocol rules of its own.
@@ -299,9 +299,9 @@ The distance-weighted budget and the endpoint hold provide the smoothness.
 | UI shows 2% as 0% | UI shows the actual value | The user rejected the translation; the light is what it is. |
 | Group values sync only when a value changes | Sync on group creation, using the first card in UI order | A new group must start consistent. |
 | Grouped slider follows the dragged slider with a delay | Shared drag state moves both in tandem | A visible lag looked broken. |
-| Discover Lights shows Add for known lights | Known lights show Added; offline known lights show Missing | Re-adding a known light is meaningless. |
+| A discovery sheet with Add, Added, Update, and Missing rows | Automatic discovery adds new lights and silently re-addresses known lights; missing cards offer only Remove | The sheet made adding a new light a manual chore and duplicated state the cards already show. |
 | Native tooltip delay | `NSInitialToolTipDelay = 500` | System tooltips took too long. |
-| WiFi details hidden in the system tooltip | 500 ms custom popover with SSID, frequency, RSSI, quality, and IP | The details need multiple lines and a fast reveal. |
+| WiFi details hidden in the system tooltip | 500 ms custom popover with SSID, band, RSSI, quality, and IP | The details need multiple lines and a fast reveal. |
 | Programmatic `GtkSwitch::set_active` | `activate()` on mapped switches; `set_active()` before mapping | `set_active` jumps the handle; only `activate` runs GTK's 100 ms animation. A CSS transition cannot animate the code-driven handle. |
 | Runtime measurement of the WiFi/toggle margins | Fixed 32 px value-label widths and fixed margins | Changing `100%` to `99%` reflowed the track and nudged the controls. Fixed widths are simpler and stable. |
 | Custom menu flattening with replacement hover CSS | A normal-state-only flat rule with a reserved 1 px transparent border; theme hover/press/checked states | The custom CSS lost the theme press state, and the hover border widened the button and shifted the toggle. |
@@ -314,6 +314,7 @@ The distance-weighted budget and the endpoint hold provide the smoothness.
 ### 7.1 Shell
 
 - Use SwiftUI `MenuBarExtra` with `.menuBarExtraStyle(.window)`.
+- The menu-bar icon is the full-colour app icon by default. The app menu's **Monochrome Icon** toggle switches it to the `lightbulb` template icon.
 - Use `LSUIElement`; there is no Dock icon and no draggable window.
 - Render `SessionSnapshot` values from the shared session, which runs on a Rust worker thread reached through UniFFI.
 - The menu panel polls state every five seconds, reloads the registry, and refreshes on activation and after an action.
@@ -376,19 +377,23 @@ The group actions run the same animation on every member of the group.
 
 ### 7.5 Discovery
 
-- The discovery list shows known devices first and new devices last.
-- A known device that is present shows a disabled **Added** button.
-- A known device whose advertised address changed shows **Update** to save the new address.
-- A known device that is absent shows a red **Missing** pill.
-- Hovering **Missing** advises a power cycle, a wait for reconnection, and another scan.
-- The header stays top-aligned while the scan runs.
-- New devices show **Add**.
+- There is no discovery sheet. The apps scan for lights in the background.
+- A known light that is found keeps its registry position and silently adopts a changed address.
+- A new light is added at the bottom of the list, sorted by name, and becomes a known light.
+- A known light that is not found shows the normal offline error. Its card menu contains only **Remove**; a reachable light keeps the full menu.
+- With no lights, discovery runs automatically with a 2 s cooldown between scans, keeping the normal 5 s refresh cadence. A browse listens for up to 3 s, so this is about 5 s start-to-start.
+- With at least one light, discovery does **not** run automatically. Use **Scan for New Lights**.
+- **Scan for New Lights** starts a 120 s repeating scan window. The scan button turns green while that window is active; clicking it again lets the current scan finish and stops further repeats.
+- The refresh indicator runs during every scan, as it does for a normal refresh.
+- Automatic scan failures are surfaced when the app has no lights or during a manual scan window; they are not shown over a working list.
+- The full menu on a reachable light contains Rename, Power On Behaviour, Pulse, Sweep, group actions, and Identify.
 
 ### 7.6 Tooltips
 
 - All system help tooltips appear after 500 ms.
 - The WiFi icon uses a custom 500 ms popover instead of the system tooltip.
-- The WiFi popover shows the SSID, frequency, RSSI, quality, and the light's IP address.
+- The WiFi popover shows only `SSID · band · RSSI dBm (quality) · IP address`; there is no `Address:` label.
+- The hardware tooltip shows `firmware version (build) · serial number` on the model or subtitle, on demand only.
 - A missing light shows the error and the power-cycle advice.
 
 ### 7.7 Windows tray app
@@ -402,7 +407,7 @@ The group actions run the same animation on every member of the group.
 - Keep the device session on a worker thread. Refresh and discovery run on child threads; animations run one thread per light.
 - The app uses the native transport only and never falls back to `curl`.
 - Store `devices.json` and `links.json` under `%APPDATA%\elopli`.
-- Hovering a card's model name reveals its serial number in a tooltip; the serial is hidden by default and never written to disk or logs.
+- Hovering a card's model name reveals its firmware and serial number; the serial is hidden by default and never written to disk or logs.
 - Single instance uses a local named mutex. The second launch signals the first panel and exits.
 - Launch at Login uses `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 - Dark and light themes follow `AppsUseLightTheme` and `WM_SETTINGCHANGE`.
@@ -413,7 +418,7 @@ The group actions run the same animation on every member of the group.
 
 - Use GTK4 with a `GtkApplicationWindow`, a `GtkHeaderBar`, and `ksni` for the StatusNotifierItem.
 - The app owns the `com.bevry.elopli` D-Bus name; `GtkApplication` provides single-instance activation.
-- The tray menu carries Show Elopli, Refresh, All On, All Off, Discover Lights, Launch at Login, Reveal Config, and Quit Elopli.
+- The tray menu carries Show Elopli, Refresh, Scan for New Lights, All On, All Off, Launch at Login, Reveal Config, and Quit Elopli.
 - Wayland does not let the app place a window, and GNOME has no layer-shell. The panel is a regular window opened from the tray menu, not a popover anchored to the icon.
 - Use Ctrl-click for links, matching Windows. Release Ctrl to commit.
 - Draw the brightness, warmth, and dual-handle pulse sliders with Cairo so the tapered track, warmth gradient, glow, and range handles match the other platforms.
@@ -422,7 +427,7 @@ The group actions run the same animation on every member of the group.
 - Launch at Login writes `~/.config/autostart/com.bevry.elopli.desktop`.
 - The app uses the native transport only and never falls back to `curl`.
 - `ELOPLI_SCREENSHOT` renders the panel to a PNG through the GTK render node, so visual checks work on Wayland without a screenshot portal.
-- `ELOPLI_SCREENSHOT_SHEET=rename|power-on|pulse|sweep|discovery` opens one sheet first and renders that window. The committed screenshots live in `docs/screenshots/linux-*.png`.
+- `ELOPLI_SCREENSHOT_SHEET=rename|power-on|pulse|sweep` opens one sheet first and renders that window. The committed screenshots live in `docs/screenshots/linux-*.png`.
 - Programmatic switch changes call `activate()` once mapped; `set_active()` is used only before the switch is mapped. This is the only path that runs GTK's switch animation.
 - Value labels have a fixed 32 px width. The power switch and WiFi button use fixed 6 px margins, so changing a value cannot reflow the card.
 - The card and settings menu buttons are flat at rest. Their normal state reserves a 1 px transparent border, and hover, press, open, and focus use the theme's default states.
@@ -485,7 +490,7 @@ The group actions run the same animation on every member of the group.
 | D17 | No auth or encryption | The threat model changes or the client leaves the trusted LAN. |
 | D18 | macOS menu bar only | A full window becomes a product requirement. |
 | D19 | Windows UI is Win32 plus GDI+ | The tray-first panel needs no runtime dependency, and Direct2D HWND presentation failed on the Windows 11 test machine. | `windows-reactor` gains tray and visibility control with a self-contained runtime, or Direct2D presents reliably on the supported Windows releases. |
-| D20 | Shared `elopli-session` crate | Grouping, revisions, slider writes, discovery rows, and animation state must not be reimplemented per UI. | A UI needs behaviour that the platform-free crate cannot express. |
+| D20 | Shared `elopli-session` crate | Grouping, revisions, slider writes, automatic discovery, and animation state must not be reimplemented per UI. | A UI needs behaviour that the platform-free crate cannot express. |
 | D21 | Windows links use Ctrl-click | Ctrl is the Windows multi-select modifier and matches the macOS Command-click model. | Windows users expect another modifier or a context-menu workflow. |
 | D22 | Windows 10 1809+ x64 for v1 | Covers the Win32 APIs and DPI support in use without an ARM64 package. | Windows on ARM becomes a release requirement. |
 | D23 | Portable ZIP and Scoop for Windows | The platform plan elected ZIP/Scoop over Inno Setup; Authenticode is a release-time choice. | A signed installer or Store distribution becomes required. |
@@ -497,6 +502,8 @@ The group actions run the same animation on every member of the group.
 | D29 | Programmatic switch animation uses `GtkSwitch::activate()` on mapped widgets | `set_active` snaps the handle; `activate` runs GTK's animation. | GTK adds an animated programmatic setter, or the app replaces the switch with a custom widget. |
 | D30 | Card value labels have a fixed 32 px width and fixed control margins | Prevents a value change from reflowing the track and nudging the WiFi/toggle group. | A grid layout or font scaling makes a fixed width wrong. |
 | D31 | Menu buttons are flat at rest with a reserved transparent border; theme states for special states | Keeps the familiar hover/press look without letting the hover border shift the controls. | GTK exposes a flap/menu style that separates rest and special states without layout changes. |
+| D32 | Discovery is automatic only while no lights are known; a manual **Scan for New Lights** repeats for 120 s with a 2 s cooldown | New lights appear during onboarding without polling a working list; the cooldown balances responsiveness and multicast load. | A persistent mDNS browser replaces repeated browses, or users want background discovery with lights present. |
+| D33 | The macOS menu-bar icon is the full-colour app icon by default; **Monochrome Icon** selects the template lightbulb | The app icon is recognisable and the monochrome option stays available for a quieter menu bar. | The colourful icon does not read well at menu-bar size or users expect monochrome by default. |
 
 ## 11. Open items
 

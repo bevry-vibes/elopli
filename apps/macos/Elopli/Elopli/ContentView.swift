@@ -4,7 +4,7 @@ import SwiftUI
 
 struct ContentView: View {
 	@ObservedObject var model: AppModel
-	@State private var showDiscovery = false
+	@AppStorage("ElopliMonochromeIcon") private var monochromeIcon = false
 	@State private var contentHeight: CGFloat = 500
 
 	private let maxContentHeight: CGFloat = 540
@@ -53,9 +53,6 @@ struct ContentView: View {
 		.onDisappear {
 			model.resetLinkInteraction()
 		}
-		.sheet(isPresented: $showDiscovery) {
-			DiscoverySheet(model: model)
-		}
 	}
 
 	private var header: some View {
@@ -63,7 +60,7 @@ struct ContentView: View {
 			Text("Elopli")
 				.font(.title2.bold())
 			Spacer()
-			if model.isRefreshing {
+			if model.isRefreshing || model.isScanning {
 				ProgressView()
 					.controlSize(.small)
 			}
@@ -75,13 +72,17 @@ struct ContentView: View {
 			.buttonStyle(.borderless)
 			.help("Refresh")
 			Button {
-				showDiscovery = true
 				Task { await model.scan() }
 			} label: {
 				Image(systemName: "dot.radiowaves.left.and.right")
+					.foregroundStyle(model.isScanWindow ? Color.green : Color.primary)
 			}
 			.buttonStyle(.borderless)
-			.help("Scan for lights")
+			.help(
+				model.isScanWindow
+					? "Stop scanning for new lights"
+					: "Scan for New Lights"
+			)
 			Button {
 				Task { await model.setAll(on: true) }
 			} label: {
@@ -97,6 +98,8 @@ struct ContentView: View {
 			.buttonStyle(.borderless)
 			.help("All Off")
 			Menu {
+				Toggle("Monochrome Icon", isOn: $monochromeIcon)
+				Divider()
 				Toggle(
 					"Launch at Login",
 					isOn: Binding(
@@ -175,114 +178,5 @@ private struct PanelContentHeightKey: PreferenceKey {
 
 	static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
 		value = max(value, nextValue())
-	}
-}
-
-private struct DiscoveryRowView: View {
-	let row: FfiDiscoveryRow
-	@ObservedObject var model: AppModel
-
-	var body: some View {
-		HStack {
-			VStack(alignment: .leading) {
-				Text(row.name)
-				Text(row.detail)
-					.font(.caption)
-					.foregroundStyle(.secondary)
-			}
-			Spacer()
-			switch row.state {
-			case .added:
-				if row.needsUpdate, let device = row.discovered {
-					Button("Update") {
-						Task {
-							await model.updateDiscovered(device)
-						}
-					}
-					.buttonStyle(.bordered)
-					.help("Update this light's saved address")
-				} else {
-					Button("Added") {}
-						.buttonStyle(.bordered)
-						.disabled(true)
-				}
-			case .missing:
-				Text("Missing")
-					.font(.callout)
-					.padding(.horizontal, 10)
-					.padding(.vertical, 4)
-					.foregroundStyle(.red)
-					.background(
-						RoundedRectangle(cornerRadius: 6)
-							.stroke(.red.opacity(0.45), lineWidth: 1)
-					)
-					.opacity(0.75)
-					.help("Not found on the network. Power cycle the light, wait for it to reconnect, then scan again.")
-			case .new:
-				if let device = row.discovered {
-					Button("Add") {
-						Task { await model.addDiscovered(device) }
-					}
-					.disabled(device.address == nil)
-					.help(
-						device.address == nil
-							? "This light did not advertise an IPv4 address."
-							: "Add this light"
-					)
-				}
-			}
-		}
-	}
-}
-
-struct DiscoverySheet: View {
-	@ObservedObject var model: AppModel
-	@Environment(\.dismiss) private var dismiss
-
-	var body: some View {
-		let rows = model.discoveryRows
-		VStack(alignment: .leading, spacing: 14) {
-			HStack {
-				Text("Discover Lights")
-					.font(.title3.bold())
-				Spacer()
-				Button {
-					Task { await model.scan() }
-				} label: {
-					Label("Scan Again", systemImage: "arrow.clockwise")
-				}
-				.disabled(model.isScanning)
-			}
-			if let error = model.errorMessage {
-				Text(error)
-					.font(.caption)
-					.foregroundStyle(.red)
-					.lineLimit(3)
-			}
-			if model.isScanning {
-				ProgressView("Scanning the local network…")
-					.frame(maxWidth: .infinity, minHeight: 120)
-			} else if rows.isEmpty {
-				ContentUnavailableView(
-					"No lights found",
-					systemImage: "dot.radiowaves.left.and.right",
-					description: Text("Make sure the lights are on the same network.")
-				)
-				.frame(maxWidth: .infinity, minHeight: 160)
-			} else {
-				List(rows, id: \.id) { row in
-					DiscoveryRowView(row: row, model: model)
-				}
-				.frame(minHeight: 220)
-			}
-			Spacer(minLength: 0)
-			HStack {
-				Spacer()
-				Button("Done") { dismiss() }
-					.keyboardShortcut(.defaultAction)
-			}
-		}
-		.padding(20)
-		.frame(width: 560, height: 380)
 	}
 }

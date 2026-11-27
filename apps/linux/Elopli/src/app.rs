@@ -54,12 +54,7 @@ pub fn activate(application: &gtk::Application, start_hidden: bool) {
 					});
 				}
 				let app = Rc::clone(&app);
-				let delay = if sheet.as_deref() == Some("discovery") {
-					Duration::from_millis(3800)
-				} else {
-					Duration::from_millis(1200)
-				};
-				glib::timeout_add_local_once(delay, move || {
+				glib::timeout_add_local_once(Duration::from_millis(1200), move || {
 					if sheet.is_some() {
 						app.screenshot_sheet(Path::new(&path));
 					} else {
@@ -93,6 +88,8 @@ pub(crate) struct App {
 	application: gtk::Application,
 	pub(crate) window: gtk::ApplicationWindow,
 	header: gtk::HeaderBar,
+	refresh_button: RefCell<Option<gtk::Button>>,
+	scan_button: RefCell<Option<gtk::Button>>,
 	cards_box: gtk::Box,
 	empty: gtk::Box,
 	error_label: gtk::Label,
@@ -194,6 +191,8 @@ impl App {
 			application: application.clone(),
 			window,
 			header,
+			refresh_button: RefCell::new(None),
+			scan_button: RefCell::new(None),
 			cards_box,
 			empty,
 			error_label,
@@ -229,6 +228,7 @@ impl App {
 				}
 			});
 		}
+		*self.refresh_button.borrow_mut() = Some(refresh.clone());
 		let all_on = tool_button("display-brightness-symbolic", "All On");
 		{
 			let app = Rc::downgrade(self);
@@ -247,16 +247,16 @@ impl App {
 				}
 			});
 		}
-		let discover = tool_button("system-search-symbolic", "Discover Lights");
+		let scan = tool_button("system-search-symbolic", "Scan for New Lights");
 		{
 			let app = Rc::downgrade(self);
-			discover.connect_clicked(move |_| {
+			scan.connect_clicked(move |_| {
 				if let Some(app) = app.upgrade() {
-					app.open_sheet(SheetKind::Discovery);
 					app.worker.send(Command::Scan);
 				}
 			});
 		}
+		*self.scan_button.borrow_mut() = Some(scan.clone());
 
 		let settings_menu = gio::Menu::new();
 		settings_menu.append(Some("Launch at Login"), Some("app.autostart"));
@@ -276,7 +276,7 @@ impl App {
 		let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
 		actions.set_halign(gtk::Align::Center);
 		actions.append(&refresh);
-		actions.append(&discover);
+		actions.append(&scan);
 		actions.append(&all_on);
 		actions.append(&all_off);
 		actions.append(&settings);
@@ -385,6 +385,7 @@ impl App {
 			"pulse-group",
 			"sweep",
 			"sweep-group",
+			"remove",
 		] {
 			let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
 			let app = Rc::downgrade(self);
@@ -411,6 +412,10 @@ impl App {
 					"sweep-group" => SheetKind::Sweep {
 						names: app.grouped_names(&device),
 					},
+					"remove" => {
+						app.worker.send(Command::RemoveDevice(device));
+						return;
+					}
 					_ => return,
 				};
 				app.open_sheet(kind);
@@ -470,10 +475,7 @@ impl App {
 			UiEvent::Refresh => self.worker.send(Command::Refresh),
 			UiEvent::AllOn => self.worker.send(Command::SetAllOn(true)),
 			UiEvent::AllOff => self.worker.send(Command::SetAllOn(false)),
-			UiEvent::Discover => {
-				self.open_sheet(SheetKind::Discovery);
-				self.worker.send(Command::Scan);
-			}
+			UiEvent::Scan => self.worker.send(Command::Scan),
 			UiEvent::ToggleAutostart => {
 				if let Some(action) = self.autostart_action.borrow().as_ref() {
 					action.activate(None);
@@ -569,10 +571,25 @@ impl App {
 		self.error_label.set_text(error.as_deref().unwrap_or(""));
 		self.error_label.set_visible(error.is_some());
 		self.footer.set_text(if snapshot.devices.is_empty() {
-			"Add devices to devices.json, or use Discover Lights."
+			"Add devices to devices.json, or scan the local network."
 		} else {
 			"Ctrl-click to link · drag a card to reorder."
 		});
+		if let Some(refresh) = self.refresh_button.borrow().as_ref() {
+			set_style_class(
+				refresh,
+				"elopli-refreshing",
+				snapshot.refreshing || snapshot.scanning,
+			);
+		}
+		if let Some(scan) = self.scan_button.borrow().as_ref() {
+			set_style_class(scan, "elopli-scanning", snapshot.scan_window);
+			scan.set_tooltip_text(Some(if snapshot.scan_window {
+				"Stop scanning for new lights"
+			} else {
+				"Scan for New Lights"
+			}));
+		}
 		*self.snapshot.borrow_mut() = snapshot;
 		self.update_tray();
 	}
@@ -732,10 +749,6 @@ impl App {
 			"power-on" => SheetKind::PowerOn { name },
 			"pulse" => SheetKind::Pulse { names: vec![name] },
 			"sweep" => SheetKind::Sweep { names: vec![name] },
-			"discovery" => {
-				self.worker.send(Command::Scan);
-				SheetKind::Discovery
-			}
 			_ => return,
 		};
 		self.open_sheet(kind);
@@ -875,6 +888,14 @@ fn apply_link_class(widget: &impl IsA<gtk::Widget>, linked: bool, pending: bool,
 	}
 }
 
+fn set_style_class(widget: &impl IsA<gtk::Widget>, class: &str, active: bool) {
+	if active {
+		widget.add_css_class(class);
+	} else {
+		widget.remove_css_class(class);
+	}
+}
+
 pub(crate) struct Card {
 	name: String,
 	root: gtk::Box,
@@ -895,6 +916,7 @@ pub(crate) struct Card {
 	desired_on: Rc<Cell<Option<bool>>>,
 	switching: Rc<Cell<bool>>,
 	grouped: Cell<Option<bool>>,
+	missing: Cell<Option<bool>>,
 	updating: Cell<bool>,
 }
 
@@ -1198,6 +1220,7 @@ impl Card {
 			desired_on,
 			switching,
 			grouped: Cell::new(None),
+			missing: Cell::new(None),
 			updating: Cell::new(false),
 		})
 	}
@@ -1214,14 +1237,8 @@ impl Card {
 
 		self.title.set_text(device.title());
 		self.subtitle.set_text(&device.subtitle());
-		if let Some(info) = &device.info
-			&& !info.serial_number.is_empty()
-		{
-			self.subtitle
-				.set_tooltip_text(Some(info.serial_number.as_str()));
-		} else {
-			self.subtitle.set_tooltip_text(None);
-		}
+		self.subtitle
+			.set_tooltip_text(Some(&device.hardware_tooltip()));
 
 		let desired_on = device.is_effectively_on();
 		self.desired_on.set(Some(desired_on));
@@ -1303,11 +1320,6 @@ impl Card {
 			self.error.set_visible(true);
 			self.wifi.set_icon_name("network-wireless-offline-symbolic");
 			self.wifi.add_css_class("elopli-wifi-offline");
-			self.wifi.set_tooltip_text(Some(&format!(
-				"{} · {}\n{error}\nPower-cycle the light, wait for it to reconnect, then refresh.",
-				device.title(),
-				device.host
-			)));
 		} else {
 			self.error.set_visible(false);
 			self.wifi.set_icon_name("network-wireless-symbolic");
@@ -1322,32 +1334,8 @@ impl Card {
 				Some(_) => self.wifi.add_css_class("elopli-wifi-weak"),
 				None => {}
 			}
-			let details = match &device.info {
-				Some(info) => {
-					let wifi = info.wifi.as_ref().map_or_else(
-						|| "WiFi details unavailable".to_string(),
-						|wifi| {
-							format!(
-								"{} · {} MHz · RSSI {} dBm · {}",
-								wifi.ssid,
-								wifi.frequency_mhz,
-								wifi.rssi,
-								wifi.quality()
-							)
-						},
-					);
-					format!(
-						"{}\n{}\n{}\n{}",
-						device.title(),
-						info.product_name,
-						wifi,
-						device.host
-					)
-				}
-				None => format!("{}\n{}", device.title(), device.host),
-			};
-			self.wifi.set_tooltip_text(Some(&details));
 		}
+		self.wifi.set_tooltip_text(Some(&device.wifi_tooltip()));
 
 		let linked_power = is_linked(snapshot, &self.name, LinkKind::Power);
 		let linked_brightness = is_linked(snapshot, &self.name, LinkKind::Brightness);
@@ -1381,16 +1369,23 @@ impl Card {
 			.groups
 			.iter()
 			.any(|group| group.kind == LinkKind::Card && group.contains(&self.name));
-		if self.grouped.get() != Some(grouped) {
+		let missing = device.error.is_some();
+		if self.grouped.get() != Some(grouped) || self.missing.get() != Some(missing) {
 			self.grouped.set(Some(grouped));
-			self.menu.set_menu_model(Some(&self.menu_model(grouped)));
+			self.missing.set(Some(missing));
+			self.menu
+				.set_menu_model(Some(&self.menu_model(grouped, missing)));
 		}
 
 		self.updating.set(false);
 	}
 
-	fn menu_model(&self, grouped: bool) -> gio::Menu {
+	fn menu_model(&self, grouped: bool, missing: bool) -> gio::Menu {
 		let menu = gio::Menu::new();
+		if missing {
+			menu.append_item(&menu_item("Remove", "card.remove", &self.name));
+			return menu;
+		}
 		menu.append_item(&menu_item("Rename…", "card.rename", &self.name));
 		menu.append_item(&menu_item(
 			"Power On Behaviour…",

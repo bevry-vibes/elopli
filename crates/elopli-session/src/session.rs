@@ -10,7 +10,7 @@ use elopli_core::{
 
 use crate::link::{LinkGraph, LinkGroup, LinkKind, LinkTarget};
 use crate::slider::{SliderKey, SliderQueue};
-use crate::{ClientOptions, LIVE_CLEAR_DELAY, LightDevice};
+use crate::{ClientOptions, LIVE_CLEAR_DELAY, LightDevice, SCAN_COOLDOWN, SCAN_WINDOW_DURATION};
 
 /// A light's address, copied out of the session for a background animation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,25 +30,6 @@ impl From<&LightDevice> for DeviceTarget {
 	}
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DiscoveryState {
-	Added,
-	Missing,
-	New,
-}
-
-/// One row in the discovery sheet.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiscoveryRow {
-	pub id: String,
-	pub name: String,
-	pub detail: String,
-	pub state: DiscoveryState,
-	pub needs_update: bool,
-	pub discovered: Option<DiscoveredDevice>,
-}
-
-/// Everything a render thread needs for one frame.
 #[derive(Debug, Clone)]
 pub struct SessionSnapshot {
 	pub config_path: PathBuf,
@@ -58,11 +39,10 @@ pub struct SessionSnapshot {
 	pub pulsing: HashSet<String>,
 	pub live_brightness: HashMap<String, u8>,
 	pub live_warmth: HashMap<String, u8>,
-	pub discovered: Vec<DiscoveredDevice>,
-	pub discovery_rows: Vec<DiscoveryRow>,
 	pub error: Option<String>,
 	pub refreshing: bool,
 	pub scanning: bool,
+	pub scan_window: bool,
 }
 
 /// The shared UI session. Keep one on a worker thread.
@@ -78,7 +58,8 @@ pub struct Session {
 	live_warmth: HashMap<String, u8>,
 	live_at: HashMap<(String, LinkKind), Instant>,
 	sliders: SliderQueue,
-	discovered: Vec<DiscoveredDevice>,
+	last_scan: Option<Instant>,
+	scan_window_until: Option<Instant>,
 	error: Option<String>,
 	refreshing: bool,
 	scanning: bool,
@@ -105,7 +86,8 @@ impl Session {
 			live_warmth: HashMap::new(),
 			live_at: HashMap::new(),
 			sliders: SliderQueue::default(),
-			discovered: Vec::new(),
+			last_scan: None,
+			scan_window_until: None,
 			error,
 			refreshing: false,
 			scanning: false,
@@ -155,10 +137,6 @@ impl Session {
 		&self.pulsing
 	}
 
-	pub fn discovered(&self) -> &[DiscoveredDevice] {
-		&self.discovered
-	}
-
 	pub fn live_brightness(&self, name: &str) -> Option<u8> {
 		self.live_brightness.get(name).copied()
 	}
@@ -184,11 +162,10 @@ impl Session {
 			pulsing: self.pulsing.clone(),
 			live_brightness: self.live_brightness.clone(),
 			live_warmth: self.live_warmth.clone(),
-			discovered: self.discovered.clone(),
-			discovery_rows: self.discovery_rows(),
 			error: self.error.clone(),
 			refreshing: self.refreshing,
 			scanning: self.scanning,
+			scan_window: self.scan_window_active(Instant::now()),
 		}
 	}
 
@@ -839,6 +816,16 @@ impl Session {
 		Ok(true)
 	}
 
+	pub fn remove_device(&mut self, name: &str) -> Result<bool> {
+		let changed = self.config.remove(name)?;
+		if !changed {
+			return Ok(false);
+		}
+		self.config.save()?;
+		self.rebuild_devices();
+		Ok(true)
+	}
+
 	/// Start a scan. Returns false when one is already running.
 	pub fn begin_scan(&mut self) -> bool {
 		if self.scanning {
@@ -848,21 +835,167 @@ impl Session {
 		true
 	}
 
-	/// Apply the result of a background scan.
-	pub fn finish_scan(&mut self, result: &Result<Vec<DiscoveredDevice>>) {
-		self.scanning = false;
-		match result {
-			Ok(found) => {
-				self.discovered = found.clone();
-				self.error = None;
-			}
-			Err(error) => self.error = Some(error.to_string()),
+	/// Start or extend the manual scan window.
+	pub fn start_scan_window(&mut self) {
+		self.scan_window_until = Some(Instant::now() + SCAN_WINDOW_DURATION);
+	}
+
+	/// Stop repeating scans. An active scan still finishes normally.
+	pub fn stop_scan_window(&mut self) {
+		self.scan_window_until = None;
+	}
+
+	pub fn scan_window_active(&self, now: Instant) -> bool {
+		self.scan_window_until.is_some_and(|until| now < until)
+	}
+
+	/// Clear an expired manual window. Returns true when the visible state
+	/// changed, so the worker can publish the green button going off.
+	pub fn expire_scan_window(&mut self, now: Instant) -> bool {
+		if self.scan_window_until.is_some_and(|until| now >= until) {
+			self.scan_window_until = None;
+			return true;
 		}
+		false
+	}
+
+	/// Whether a scan should start now. An app with no lights scans
+	/// automatically; an app with lights only scans during a manual window.
+	/// Scans are separated by a short cooldown so a fast browse cannot hammer
+	/// the network.
+	pub fn scan_due(&self, now: Instant) -> bool {
+		if self.scanning {
+			return false;
+		}
+		if !self.devices.is_empty() && !self.scan_window_active(now) {
+			return false;
+		}
+		self.last_scan
+			.is_none_or(|last| now.saturating_duration_since(last) >= SCAN_COOLDOWN)
+	}
+
+	/// Apply the result of a background scan. Known lights keep their registry
+	/// order and silently adopt a new address. New lights are appended at the
+	/// bottom sorted by name. Returns true when the registry changed so the
+	/// caller can refresh the new lights.
+	pub fn finish_scan(&mut self, result: &Result<Vec<DiscoveredDevice>>) -> bool {
+		self.scanning = false;
+		let changed = match result {
+			Ok(found) => {
+				self.error = None;
+				self.reconcile_discovery(found)
+			}
+			Err(error) => {
+				if self.devices.is_empty() || self.scan_window_active(Instant::now()) {
+					self.error = Some(error.to_string());
+				}
+				false
+			}
+		};
+		self.last_scan = Some(Instant::now());
+		changed
+	}
+
+	fn reconcile_discovery(&mut self, found: &[DiscoveredDevice]) -> bool {
+		let mut config = self.config.clone();
+		let mut changed = false;
+		let mut matched = HashSet::new();
+
+		for discovered in found {
+			let Some(address) = discovered.address else {
+				continue;
+			};
+			let Some(known) = self
+				.devices
+				.iter()
+				.find(|known| Self::matches(known, discovered))
+			else {
+				continue;
+			};
+			matched.insert(known.name.to_lowercase());
+			let host = address.to_string();
+			if known.host.eq_ignore_ascii_case(&host) && known.port == discovered.port {
+				continue;
+			}
+			match config.add(Device {
+				name: known.name.clone(),
+				host,
+				port: discovered.port,
+			}) {
+				Ok(updated) => changed |= updated,
+				Err(error) => self.error = Some(error.to_string()),
+			}
+		}
+
+		let mut taken = config
+			.devices
+			.iter()
+			.map(|device| device.name.to_lowercase())
+			.collect::<HashSet<_>>();
+		let mut new_devices = Vec::new();
+		for discovered in found {
+			if self
+				.devices
+				.iter()
+				.any(|known| Self::matches(known, discovered))
+			{
+				continue;
+			}
+			let Some(address) = discovered.address else {
+				continue;
+			};
+			let display = self.discovered_display_name(discovered);
+			if let Some(display) = display
+				.as_deref()
+				.map(str::trim)
+				.filter(|name| !name.is_empty())
+				&& !matched.contains(&display.to_lowercase())
+				&& let Some(existing) = config
+					.devices
+					.iter()
+					.find(|device| device.name.eq_ignore_ascii_case(display))
+			{
+				let name = existing.name.clone();
+				match config.add(Device {
+					name: name.clone(),
+					host: address.to_string(),
+					port: discovered.port,
+				}) {
+					Ok(updated) => changed |= updated,
+					Err(error) => self.error = Some(error.to_string()),
+				}
+				matched.insert(name.to_lowercase());
+				continue;
+			}
+			let name = Self::unique_discovered_name(&mut taken, discovered, display.as_deref());
+			new_devices.push((name, discovered, address));
+		}
+		new_devices.sort_by_key(|left| left.0.to_lowercase());
+		for (name, discovered, address) in new_devices {
+			match config.add(Device {
+				name,
+				host: address.to_string(),
+				port: discovered.port,
+			}) {
+				Ok(added) => changed |= added,
+				Err(error) => self.error = Some(error.to_string()),
+			}
+		}
+
+		if changed {
+			if let Err(error) = config.save() {
+				self.error = Some(error.to_string());
+				return false;
+			}
+			self.config = config;
+			self.rebuild_devices();
+		}
+		changed
 	}
 
 	pub fn scan(&mut self, timeout: Duration) -> Result<Vec<DiscoveredDevice>> {
 		if !self.begin_scan() {
-			return Ok(self.discovered.clone());
+			return Ok(Vec::new());
 		}
 		let result = discover(timeout);
 		self.finish_scan(&result);
@@ -884,91 +1017,59 @@ impl Session {
 			.is_some_and(|address| known.host.eq_ignore_ascii_case(&address.to_string()))
 	}
 
-	/// Prefer a device's display name, but keep the mDNS instance when another
-	/// registry entry already uses that name so a second light cannot overwrite it.
-	fn discovered_name(
-		devices: &[LightDevice],
-		instance: &str,
-		display_name: Option<&str>,
-	) -> String {
-		display_name
-			.map(str::trim)
-			.filter(|name| !name.is_empty())
-			.filter(|name| {
-				!devices
-					.iter()
-					.any(|known| known.name.eq_ignore_ascii_case(name))
+	/// Resolve the light's own display name over HTTP, falling back to the mDNS
+	/// instance when it is empty.
+	fn discovered_display_name(&self, discovered: &DiscoveredDevice) -> Option<String> {
+		let address = discovered.address?;
+		let target = DeviceTarget {
+			name: discovered.instance.clone(),
+			host: address.to_string(),
+			port: discovered.port,
+		};
+		let options = ClientOptions {
+			timeout: Duration::from_secs(1),
+			retries: 0,
+			..self.options
+		};
+		client_for_target(&target, options)
+			.info()
+			.ok()
+			.and_then(|info| {
+				let name = info.display_name.trim();
+				(!name.is_empty()).then(|| name.to_string())
 			})
-			.unwrap_or(instance)
-			.to_string()
 	}
 
-	pub fn discovery_rows(&self) -> Vec<DiscoveryRow> {
-		let mut rows = Vec::new();
-		for known in &self.devices {
-			let discovered = self
-				.discovered
-				.iter()
-				.find(|discovered| Self::matches(known, discovered));
-			let detail = match discovered {
-				Some(discovered) => format!(
-					"{} · {}",
-					discovered.product,
-					discovered.address.map_or_else(
-						|| discovered.hostname.clone(),
-						|address| address.to_string()
-					)
-				),
-				None => format!(
-					"{} · {} · not found",
-					known
-						.info
-						.as_ref()
-						.map_or(known.host.as_str(), |info| info.product_name.as_str()),
-					known.host
-				),
-			};
-			let needs_update = discovered
-				.and_then(|discovered| discovered.address)
-				.is_some_and(|address| !known.host.eq_ignore_ascii_case(&address.to_string()));
-			rows.push(DiscoveryRow {
-				id: format!("known-{}", known.name),
-				name: known.title().to_string(),
-				detail,
-				state: if discovered.is_some() {
-					DiscoveryState::Added
-				} else {
-					DiscoveryState::Missing
-				},
-				needs_update,
-				discovered: discovered.cloned(),
-			});
+	/// Pick the first available name: the light's display name, then the mDNS
+	/// instance, then a numeric suffix if both are already taken.
+	fn unique_discovered_name(
+		taken: &mut HashSet<String>,
+		discovered: &DiscoveredDevice,
+		display_name: Option<&str>,
+	) -> String {
+		let preferred = display_name
+			.map(str::trim)
+			.filter(|name| !name.is_empty() && !taken.contains(&name.to_lowercase()));
+		let mut name = preferred
+			.map(str::to_string)
+			.unwrap_or_else(|| discovered.instance.clone());
+		if name.trim().is_empty() {
+			name = discovered.instance.clone();
 		}
-		for discovered in &self.discovered {
-			if self
-				.devices
-				.iter()
-				.any(|known| Self::matches(known, discovered))
-			{
-				continue;
+		if taken.contains(&name.to_lowercase()) {
+			let base = name.clone();
+			let mut index = 2;
+			loop {
+				let candidate = format!("{base} ({index})");
+				if !taken.contains(&candidate.to_lowercase()) {
+					name = candidate;
+					break;
+				}
+				index += 1;
 			}
-			rows.push(DiscoveryRow {
-				id: format!("new-{}", discovered.instance),
-				name: discovered.instance.clone(),
-				detail: format!(
-					"{} · {}",
-					discovered.product,
-					discovered.address.map_or_else(
-						|| discovered.hostname.clone(),
-						|address| address.to_string()
-					)
-				),
-				state: DiscoveryState::New,
-				needs_update: false,
-				discovered: Some(discovered.clone()),
-			});
 		}
-		rows
+		taken.insert(name.to_lowercase());
+		name
 	}
 
 	fn address_for(discovered: &DiscoveredDevice) -> Result<String> {
@@ -992,29 +1093,22 @@ impl Session {
 			return Ok(false);
 		}
 		let address = Self::address_for(discovered)?;
-		let display_name = discovered.address.and_then(|address| {
-			let target = DeviceTarget {
-				name: discovered.instance.clone(),
-				host: address.to_string(),
-				port: discovered.port,
-			};
-			client_for_target(&target, self.options)
-				.info()
-				.ok()
-				.and_then(|info| {
-					let name = info.display_name.trim();
-					(!name.is_empty()).then(|| name.to_string())
-				})
-		});
-		let name =
-			Self::discovered_name(&self.devices, &discovered.instance, display_name.as_deref());
-		let changed = self.config.add(Device {
+		let display_name = self.discovered_display_name(discovered);
+		let mut taken = self
+			.devices
+			.iter()
+			.map(|device| device.name.to_lowercase())
+			.collect::<HashSet<_>>();
+		let name = Self::unique_discovered_name(&mut taken, discovered, display_name.as_deref());
+		let mut config = self.config.clone();
+		let changed = config.add(Device {
 			name,
 			host: address,
 			port: discovered.port,
 		})?;
 		if changed {
-			self.config.save()?;
+			config.save()?;
+			self.config = config;
 			self.rebuild_devices();
 		}
 		Ok(changed)
@@ -1273,70 +1367,83 @@ mod tests {
 	}
 
 	#[test]
-	fn discovered_display_name_falls_back_when_taken() {
-		let devices = vec![device("Key Light", "192.0.2.10", 9123)];
+	fn discovered_names_fall_back_when_taken() {
+		let mut taken = HashSet::from(["key light".to_string()]);
 		assert_eq!(
-			Session::discovered_name(&devices, "Key Light ABC", Some("Key Light")),
+			Session::unique_discovered_name(
+				&mut taken,
+				&discovered("Key Light ABC", "key-light.local", None, 9123),
+				Some("Key Light")
+			),
 			"Key Light ABC"
 		);
+		let mut taken = HashSet::from(["key light".to_string()]);
 		assert_eq!(
-			Session::discovered_name(&devices, "Key Light ABC", Some("Left")),
+			Session::unique_discovered_name(
+				&mut taken,
+				&discovered("Key Light ABC", "key-light.local", None, 9123),
+				Some("Left")
+			),
 			"Left"
 		);
+		let mut taken = HashSet::from(["key light abc".to_string()]);
 		assert_eq!(
-			Session::discovered_name(&devices, "Key Light ABC", Some("  ")),
-			"Key Light ABC"
+			Session::unique_discovered_name(
+				&mut taken,
+				&discovered("Key Light ABC", "key-light.local", None, 9123),
+				None
+			),
+			"Key Light ABC (2)"
 		);
 	}
 
 	#[test]
-	fn discovery_rows_show_added_missing_update_and_new() {
-		let mut session = Session {
-			config: Config::new(PathBuf::from("devices.json")),
-			devices: vec![
-				device("Left", "192.0.2.10", 9123),
-				device("Right", "192.0.2.11", 9123),
-				device("Back", "192.0.2.12", 9123),
-			],
-			revisions: HashMap::new(),
-			links: LinkGraph::default(),
-			links_path: PathBuf::from("links.json"),
-			options: ClientOptions::default(),
-			pulsing: HashSet::new(),
-			live_brightness: HashMap::new(),
-			live_warmth: HashMap::new(),
-			live_at: HashMap::new(),
-			sliders: SliderQueue::default(),
-			discovered: vec![
-				discovered(
-					"Left",
-					"left.local",
-					Some(Ipv4Addr::new(192, 0, 2, 10)),
-					9123,
-				),
-				discovered(
-					"Right",
-					"right.local",
-					Some(Ipv4Addr::new(192, 0, 2, 99)),
-					9123,
-				),
-				discovered("New", "new.local", Some(Ipv4Addr::new(192, 0, 2, 20)), 9123),
-			],
-			error: None,
-			refreshing: false,
-			scanning: false,
-		};
-		let rows = session.discovery_rows();
-		assert_eq!(rows.len(), 4);
-		assert_eq!(rows[0].state, DiscoveryState::Added);
-		assert!(!rows[0].needs_update);
-		assert_eq!(rows[1].state, DiscoveryState::Added);
-		assert!(rows[1].needs_update);
-		assert_eq!(rows[2].state, DiscoveryState::Missing);
-		assert_eq!(rows[3].state, DiscoveryState::New);
-		assert_eq!(rows[3].name, "New");
+	fn scans_repeat_without_lights_or_during_a_manual_window() {
+		let mut session = refresh_session();
+		session.devices.clear();
+		let now = Instant::now();
+		assert!(session.scan_due(now));
+		assert!(session.begin_scan());
+		assert!(!session.scan_due(now));
+		session.finish_scan(&Ok(Vec::new()));
+		let after_scan = Instant::now();
+		assert!(!session.scan_due(after_scan + SCAN_COOLDOWN / 2));
+		assert!(session.scan_due(after_scan + SCAN_COOLDOWN));
 
-		session.error = None;
+		session.devices = vec![device("Left", "192.0.2.10", 9123)];
+		let later = after_scan + SCAN_COOLDOWN * 4;
+		assert!(!session.scan_due(later));
+		session.start_scan_window();
+		assert!(session.scan_window_active(later));
+		assert!(session.scan_due(later + SCAN_COOLDOWN));
+		session.stop_scan_window();
+		assert!(!session.scan_window_active(later));
+		assert!(!session.scan_due(later + SCAN_COOLDOWN * 2));
+
+		session.start_scan_window();
+		assert!(session.expire_scan_window(later + SCAN_WINDOW_DURATION));
+		assert!(!session.scan_window_active(later + SCAN_WINDOW_DURATION));
+		assert!(!session.expire_scan_window(later + SCAN_WINDOW_DURATION));
+	}
+
+	#[test]
+	fn tooltips_use_the_compact_network_and_hardware_formats() {
+		let mut device = device("Left", "192.0.2.10", 9123);
+		let mut info = accessory_info();
+		info.serial_number = elopli_core::model::SerialNumber::new("SERIAL-1");
+		device.info = Some(info);
+		assert_eq!(
+			device.wifi_tooltip(),
+			"test · 2.4 GHz · -40 dBm (excellent) · 192.0.2.10"
+		);
+		assert_eq!(device.hardware_tooltip(), "1.0.3 (222) · SERIAL-1");
+
+		device.info = None;
+		assert_eq!(
+			device.wifi_tooltip(),
+			"WiFi details unavailable · 192.0.2.10"
+		);
+		assert_eq!(device.hardware_tooltip(), "Hardware details unavailable");
 	}
 
 	fn accessory_info_named(display_name: &str) -> AccessoryInfo {
@@ -1389,11 +1496,40 @@ mod tests {
 			live_warmth: HashMap::new(),
 			live_at: HashMap::new(),
 			sliders: SliderQueue::default(),
-			discovered: Vec::new(),
+			last_scan: None,
+			scan_window_until: None,
 			error: None,
 			refreshing: false,
 			scanning: false,
 		}
+	}
+
+	#[test]
+	fn removing_a_device_persists_and_drops_its_links() {
+		let mut session = refresh_session();
+		session
+			.config
+			.add(Device {
+				name: "Right".to_string(),
+				host: "192.0.2.11".to_string(),
+				port: 9123,
+			})
+			.unwrap();
+		session.config.save().unwrap();
+		session.devices.push(device("Right", "192.0.2.11", 9123));
+		session
+			.import_links(vec![LinkGroup {
+				kind: LinkKind::Card,
+				device_names: vec!["Left".to_string(), "Right".to_string()],
+			}])
+			.unwrap();
+		assert!(session.remove_device("left").unwrap());
+		assert_eq!(session.devices().len(), 1);
+		assert!(session.links().groups.is_empty());
+		let loaded = Config::load(session.config.path.clone()).unwrap();
+		assert_eq!(loaded.devices.len(), 1);
+		assert_eq!(loaded.devices[0].name, "Right");
+		assert!(!session.remove_device("Left").unwrap());
 	}
 
 	#[test]

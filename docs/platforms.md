@@ -9,14 +9,14 @@
 | Linux (Fedora/Ubuntu) | Implemented and hardware-tested on Fedora 45; Ubuntu/KDE and release publication open | Rust `gtk4-rs` with `ksni` | Portable tarball and AppImage; local AppImage installed through Soar; Flatpak is shelved |
 
 The Rust core and CLI compile for all three platforms.
-The shared `elopli-session` crate owns grouping, refresh revisions, live slider writes, discovery rows, and animation hand-off.
+The shared `elopli-session` crate owns grouping, refresh revisions, live slider writes, automatic discovery, and animation hand-off.
 All three UIs render `SessionSnapshot` values from the shared session layer; macOS reaches it through UniFFI.
 
 ## Shared rules
 
 - The API is plain HTTP on TCP 9123 with no authentication or encryption.
 - Use it only on a trusted local network.
-- Never write a serial number or MAC address into documentation, plans, prompts, logs, commits, or persisted configuration. MACs are discarded; a serial is held in memory only for the on-demand model-name tooltip.
+- Never write a serial number or MAC address into documentation, plans, prompts, logs, commits, or persisted configuration. MACs are discarded; a serial is held in memory only for the on-demand hardware tooltip.
 - Discovery requires IPv4 mDNS; devices without an IPv4 address are not added.
 - Animations require a persistent native HTTP connection and never use `curl`.
 - A superseded animation restores the original state before the next action writes.

@@ -17,12 +17,10 @@ use elopli_session::{
 	ClientOptions, Fetched, LinkKind, Session, SessionSnapshot, run_pulse, run_sweep,
 };
 
-use crate::{
-	FfiAccessoryInfo, FfiDiscoveredDevice, FfiError, FfiLightState, FfiPowerOnSettings,
-	FfiPulseOutcome,
-};
+use crate::{FfiAccessoryInfo, FfiError, FfiLightState, FfiPowerOnSettings, FfiPulseOutcome};
 
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
+const SCAN_TIMEOUT: Duration = Duration::from_secs(3);
 
 fn message(message: impl Into<String>) -> FfiError {
 	FfiError::Message {
@@ -105,7 +103,7 @@ pub struct FfiLiveValue {
 	pub value: u8,
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Clone, uniffi::Record)]
 pub struct FfiSessionDevice {
 	pub name: String,
 	pub host: String,
@@ -119,6 +117,30 @@ pub struct FfiSessionDevice {
 	pub effectively_on: bool,
 	pub display_brightness: u8,
 	pub display_warmth: u8,
+	pub wifi_tooltip: String,
+	pub hardware_tooltip: String,
+}
+
+impl std::fmt::Debug for FfiSessionDevice {
+	fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		formatter
+			.debug_struct("FfiSessionDevice")
+			.field("name", &self.name)
+			.field("host", &self.host)
+			.field("port", &self.port)
+			.field("title", &self.title)
+			.field("subtitle", &self.subtitle)
+			.field("state", &self.state)
+			.field("info", &self.info)
+			.field("power_on", &self.power_on)
+			.field("error", &self.error)
+			.field("effectively_on", &self.effectively_on)
+			.field("display_brightness", &self.display_brightness)
+			.field("display_warmth", &self.display_warmth)
+			.field("wifi_tooltip", &self.wifi_tooltip)
+			.field("hardware_tooltip", &"[redacted]")
+			.finish()
+	}
 }
 
 impl From<&elopli_session::LightDevice> for FfiSessionDevice {
@@ -136,46 +158,8 @@ impl From<&elopli_session::LightDevice> for FfiSessionDevice {
 			effectively_on: device.is_effectively_on(),
 			display_brightness: device.display_brightness(),
 			display_warmth: device.display_warmth(),
-		}
-	}
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum FfiDiscoveryState {
-	Added,
-	Missing,
-	New,
-}
-
-impl From<elopli_session::DiscoveryState> for FfiDiscoveryState {
-	fn from(state: elopli_session::DiscoveryState) -> Self {
-		match state {
-			elopli_session::DiscoveryState::Added => Self::Added,
-			elopli_session::DiscoveryState::Missing => Self::Missing,
-			elopli_session::DiscoveryState::New => Self::New,
-		}
-	}
-}
-
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct FfiDiscoveryRow {
-	pub id: String,
-	pub name: String,
-	pub detail: String,
-	pub state: FfiDiscoveryState,
-	pub needs_update: bool,
-	pub discovered: Option<FfiDiscoveredDevice>,
-}
-
-impl From<&elopli_session::DiscoveryRow> for FfiDiscoveryRow {
-	fn from(row: &elopli_session::DiscoveryRow) -> Self {
-		Self {
-			id: row.id.clone(),
-			name: row.name.clone(),
-			detail: row.detail.clone(),
-			state: row.state.into(),
-			needs_update: row.needs_update,
-			discovered: row.discovered.clone().map(FfiDiscoveredDevice::from),
+			wifi_tooltip: device.wifi_tooltip(),
+			hardware_tooltip: device.hardware_tooltip(),
 		}
 	}
 }
@@ -190,11 +174,10 @@ pub struct FfiSessionSnapshot {
 	pub pulsing: Vec<String>,
 	pub live_brightness: Vec<FfiLiveValue>,
 	pub live_warmth: Vec<FfiLiveValue>,
-	pub discovered: Vec<FfiDiscoveredDevice>,
-	pub discovery_rows: Vec<FfiDiscoveryRow>,
 	pub error: Option<String>,
 	pub refreshing: bool,
 	pub scanning: bool,
+	pub scan_window: bool,
 }
 
 impl FfiSessionSnapshot {
@@ -230,20 +213,10 @@ impl FfiSessionSnapshot {
 					value: *value,
 				})
 				.collect(),
-			discovered: snapshot
-				.discovered
-				.iter()
-				.cloned()
-				.map(FfiDiscoveredDevice::from)
-				.collect(),
-			discovery_rows: snapshot
-				.discovery_rows
-				.iter()
-				.map(FfiDiscoveryRow::from)
-				.collect(),
 			error: snapshot.error.clone(),
 			refreshing: snapshot.refreshing,
 			scanning: snapshot.scanning,
+			scan_window: snapshot.scan_window,
 		}
 	}
 }
@@ -258,11 +231,10 @@ fn fallback_snapshot() -> FfiSessionSnapshot {
 		pulsing: Vec::new(),
 		live_brightness: Vec::new(),
 		live_warmth: Vec::new(),
-		discovered: Vec::new(),
-		discovery_rows: Vec::new(),
 		error: Some("the session snapshot could not be read".into()),
 		refreshing: false,
 		scanning: false,
+		scan_window: false,
 	}
 }
 
@@ -271,26 +243,6 @@ pub struct FfiAnimationResult {
 	pub name: String,
 	pub outcome: Option<FfiPulseOutcome>,
 	pub error: Option<String>,
-}
-
-fn to_discovered(device: FfiDiscoveredDevice) -> Result<DiscoveredDevice, FfiError> {
-	let address = match device.address {
-		Some(value) => Some(
-			value
-				.parse::<std::net::Ipv4Addr>()
-				.map_err(|_| message("no IPv4 address was advertised"))?,
-		),
-		None => None,
-	};
-	Ok(DiscoveredDevice {
-		instance: device.name,
-		hostname: device.host,
-		address,
-		port: device.port,
-		product: device.product,
-		board_type: device.board_type,
-		model: device.model,
-	})
 }
 
 enum Command {
@@ -363,12 +315,8 @@ enum Command {
 		timeout: Duration,
 		reply: Sender<()>,
 	},
-	AddDiscovered {
-		device: DiscoveredDevice,
-		reply: Sender<()>,
-	},
-	UpdateDiscovered {
-		device: DiscoveredDevice,
+	RemoveDevice {
+		name: String,
 		reply: Sender<()>,
 	},
 	Move {
@@ -399,7 +347,7 @@ enum MessageOrCommand {
 	},
 	ScanDone {
 		result: elopli_core::Result<Vec<DiscoveredDevice>>,
-		reply: Sender<()>,
+		reply: Option<Sender<()>>,
 	},
 	RefreshDone {
 		revisions: HashMap<String, u64>,
@@ -609,20 +557,8 @@ impl FfiSession {
 		self.wait(|reply| Command::Scan { timeout, reply })
 	}
 
-	pub fn add_discovered(
-		&self,
-		device: FfiDiscoveredDevice,
-	) -> Result<FfiSessionSnapshot, FfiError> {
-		let device = to_discovered(device)?;
-		self.wait(|reply| Command::AddDiscovered { device, reply })
-	}
-
-	pub fn update_discovered(
-		&self,
-		device: FfiDiscoveredDevice,
-	) -> Result<FfiSessionSnapshot, FfiError> {
-		let device = to_discovered(device)?;
-		self.wait(|reply| Command::UpdateDiscovered { device, reply })
+	pub fn remove_device(&self, name: String) -> Result<FfiSessionSnapshot, FfiError> {
+		self.wait(|reply| Command::RemoveDevice { name, reply })
 	}
 
 	pub fn move_device(&self, name: String, onto: String) -> Result<(), FfiError> {
@@ -743,8 +679,13 @@ fn run(
 				dirty = true;
 			}
 			Ok(MessageOrCommand::ScanDone { result, reply }) => {
-				session.finish_scan(&result);
-				let _ = reply.send(());
+				let changed = session.finish_scan(&result);
+				if let Some(reply) = reply {
+					let _ = reply.send(());
+				}
+				if changed {
+					spawn_refresh(&mut session, &sender, None);
+				}
 				dirty = true;
 			}
 			Ok(MessageOrCommand::RefreshDone {
@@ -771,6 +712,13 @@ fn run(
 			dirty = true;
 		}
 		if wrote_slider {
+			dirty = true;
+		}
+		if session.expire_scan_window(Instant::now()) {
+			dirty = true;
+		}
+		if session.scan_due(Instant::now()) && spawn_scan(&mut session, &sender, SCAN_TIMEOUT, None)
+		{
 			dirty = true;
 		}
 		if dirty {
@@ -873,29 +821,19 @@ fn handle(
 		Command::CancelAnimations { names } => session.cancel_animations(&names),
 		Command::CancelAllAnimations => session.cancel_all_animations(),
 		Command::Scan { timeout, reply } => {
-			if session.begin_scan() {
-				let sender = sender.clone();
-				thread::spawn(move || {
-					let result = discover(timeout);
-					let _ = sender.send(MessageOrCommand::ScanDone { result, reply });
-				});
-			} else {
+			if session.scan_window_active(Instant::now()) {
+				session.stop_scan_window();
 				let _ = reply.send(());
+			} else {
+				session.start_scan_window();
+				spawn_scan(session, sender, timeout, Some(reply));
 			}
 		}
-		Command::AddDiscovered { device, reply } => {
-			if let Err(error) = session.add_discovered(&device) {
+		Command::RemoveDevice { name, reply } => {
+			if let Err(error) = session.remove_device(&name) {
 				session.set_error(error.to_string());
 			}
 			let _ = reply.send(());
-			spawn_refresh(session, sender, None);
-		}
-		Command::UpdateDiscovered { device, reply } => {
-			if let Err(error) = session.update_discovered(&device) {
-				session.set_error(error.to_string());
-			}
-			let _ = reply.send(());
-			spawn_refresh(session, sender, None);
 		}
 		Command::Move { name, onto } => {
 			let _ = session.move_device(&name, &onto);
@@ -1009,6 +947,26 @@ fn finish_animation(
 	};
 	let results = entry.results.into_iter().flatten().collect::<Vec<_>>();
 	let _ = entry.reply.send(results);
+}
+
+fn spawn_scan(
+	session: &mut Session,
+	sender: &Sender<MessageOrCommand>,
+	timeout: Duration,
+	reply: Option<Sender<()>>,
+) -> bool {
+	if !session.begin_scan() {
+		if let Some(reply) = reply {
+			let _ = reply.send(());
+		}
+		return false;
+	}
+	let sender = sender.clone();
+	thread::spawn(move || {
+		let result = discover(timeout);
+		let _ = sender.send(MessageOrCommand::ScanDone { result, reply });
+	});
+	true
 }
 
 fn spawn_refresh(

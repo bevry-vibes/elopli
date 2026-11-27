@@ -34,10 +34,6 @@ These screenshots come from the real Fedora build rendered through the GTK rende
   <img src="screenshots/linux-sweep.png" width="400" alt="Linux sweep sheet with a count of 1 and brightness set to N/A">
 </p>
 
-<p>
-  <img src="screenshots/linux-discovery.png" width="400" alt="Linux discovery sheet with three lights marked Added">
-</p>
-
 ## Requirements
 
 - Fedora 45 or Ubuntu 24.04, x86_64 or aarch64.
@@ -105,17 +101,17 @@ update-desktop-database ~/.local/share/applications
 
 Launch `elopli-app`.
 The StatusNotifierItem appears in the desktop's tray.
-Its menu has Show Elopli, Refresh, All On, All Off, Discover Lights, Launch at Login, Reveal Config, and Quit Elopli.
+Its menu has Show Elopli, Refresh, Scan for New Lights, All On, All Off, Launch at Login, Reveal Config, and Quit Elopli.
 
 The panel has one card per light:
 
 - Power switch.
 - Brightness slider from 2 to 100.
 - Warmth slider from 0 (cool) to 100 (warm), warm on the left.
-- WiFi icon with SSID, frequency, RSSI, quality, and the saved address on hover.
+- WiFi icon with `SSID · band · RSSI (quality) · IP address` on hover.
 - Menu for Rename, Power On Behaviour, Pulse, Sweep, group actions, and Identify.
-- Hover the model name for the light's serial number; it is hidden by default and never written to disk or logs.
-- Error text with the address and a power-cycle hint when a light is offline.
+- Hover the model name for `firmware (build) · serial number`; the serial is hidden by default and never written to disk or logs.
+- Error text with the address and a power-cycle hint when a light is offline. An offline light's card menu contains only **Remove**.
 
 Hold Ctrl and click a card, switch, or slider to link lights.
 Pending selections use yellow; committed links use magenta.
@@ -180,6 +176,17 @@ A second launch forwards activation to the running instance and exits; it does n
 Discovery browses mDNS `_elg._tcp` on UDP 5353 and stores the chosen IPv4 address.
 It needs multicast DNS on the local network; a firewall that blocks UDP 5353 returns an empty list.
 
+Discovery runs automatically only while no lights are configured:
+
+- With no lights, scans repeat with a 2 second cooldown, about every 5 seconds start-to-start.
+- With at least one light, discovery does not run automatically.
+- **Scan for New Lights** starts a 120 second repeating scan window. The button turns green while it is active; click it again to let the current scan finish and stop further repeats.
+- The refresh icon shows the normal refreshing state while each scan runs.
+
+A known light keeps its position and adopts a changed address silently.
+A new light is appended at the bottom, sorted by name.
+An offline light's card menu offers only **Remove**.
+
 If discovery finds nothing:
 
 - Allow mDNS through the firewall on the light's network.
@@ -209,7 +216,7 @@ ELOPLI_SCREENSHOT=/tmp/elopli-panel.png ./target/debug/elopli-app
 ```
 
 `ELOPLI_SCREENSHOT_SHEET` opens one sheet first and renders that window instead.
-Accepted values are `rename`, `power-on`, `pulse`, `sweep`, and `discovery`:
+Accepted values are `rename`, `power-on`, `pulse`, and `sweep`:
 
 ```sh
 ELOPLI_SCREENSHOT=/tmp/elopli-pulse.png \

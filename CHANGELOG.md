@@ -14,7 +14,7 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 - A termination hook that cancels animations and waits for their restore.
 - A CI matrix for macOS, Linux, Windows, cross-target checks, docs, and the macOS app.
 - A native Windows tray app with cards, linkage, pulse and sweep sheets, discovery, dark/light themes, single instance, and Launch at Login.
-- A shared `elopli-session` crate for grouping, refresh revisions, live slider writes, discovery rows, and animation hand-off.
+- A shared `elopli-session` crate for grouping, refresh revisions, live slider writes, discovery, and animation hand-off.
 - A Windows portable ZIP, generated Scoop manifest, checksums, icon, and version resource.
 - A Windows app CI job and `scripts/build-windows.ps1`.
 - Ctrl-click linking and `links.json` persistence on Windows.
@@ -25,9 +25,16 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 - A Wayland-safe `ELOPLI_SCREENSHOT` render hook for panel visual checks and `ELOPLI_SCREENSHOT_SHEET` for each sheet.
 - Committed Linux panel and sheet screenshots in `docs/screenshots/linux-*.png`.
 - Soar installation for the Linux AppImage under the `elopli-app` name, so it does not shadow the `elopli` CLI.
+- Automatic light discovery: new lights are added at the bottom sorted by name, known lights adopt a changed address, and an offline light's card menu offers only **Remove**.
+- Discovery cadence: automatic while no lights are known; **Scan for New Lights** repeats for 120 seconds with a 2-second cooldown and can be stopped early. The scan button is green while the window is active and the refresh indicator runs during each scan.
+- The macOS menu bar uses the full-colour app icon by default, with a **Monochrome Icon** toggle in the app menu.
 
 ### Changed
 
+- The WiFi tooltip is `SSID · band · RSSI (quality) · IP address`; the hardware tooltip is `firmware (build) · serial number`.
+- The macOS menu bar icon defaults to the app icon and can switch to the monochrome lightbulb.
+- **Scan for New Lights** replaced the Discover Lights menu wording; scanning no longer opens a window.
+- Header and tray actions are ordered Refresh, Scan for New Lights, All On, All Off on every platform.
 - Durations default to `1.0s`; pulse and sweep reject durations that cannot reach every endpoint at the 10 Hz frame limit.
 - `on` and `toggle` now floor brightness at 2% and treat `on` with brightness below 2% as off.
 - Animation frames use a persistent-only transport path and never fall back to `curl`.
@@ -41,14 +48,18 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 - Newly discovered lights use the device display name when it is unique; a duplicate display name falls back to the mDNS instance.
 - The light display name is now authoritative across interfaces: rename updates the registry key and link groups, refresh adopts a name changed elsewhere, and the CLI `rename` and `discover --write` follow the same rule.
 - The macOS app follows the display-name rule: Rename updates the registry key and Swift link groups, refresh adopts a remote rename, discovery prefers a unique display name, and cards title by display name.
-- The macOS app now runs the shared `elopli-session` layer through UniFFI for refresh, links, slider coalescing, discovery rows, and animation hand-off. Link groups move from `UserDefaults` to `links.json`, and the first launch imports the old groups.
-- The Linux header uses the macOS and Windows icon order: Refresh, Discover, All On, All Off, Settings.
+- The macOS app now runs the shared `elopli-session` layer through UniFFI for refresh, links, slider coalescing, discovery, and animation hand-off. Link groups move from `UserDefaults` to `links.json`, and the first launch imports the old groups.
+- The Linux header uses the macOS and Windows icon order: Refresh, Scan for New Lights, All On, All Off, Settings.
 - Linux cards drag by their background; the grip icons are gone. The panel has close-only chrome, WiFi quality colours, a filled Fluent flame, rounded brightness tracks, and a libadwaita-style switch.
 - Linux programmatic switch changes use `GtkSwitch::activate()` so All On/All Off animate; fixed-width value labels and fixed control margins keep the card from reflowing.
 - Linux menu buttons are flat at rest, reserve their hover border width, and use the theme's hover, press, open, and focus states. The header title is x-height centred at 19 px.
 - The Windows panel uses Fluent UI System Icons, double-buffered painting, overlay sheets, field-anchored tooltips, and macOS-style tapered slider tracks and thumbs.
 - mDNS picks a deterministic private IPv4 address and surfaces browse failures.
 - The workspace version in `Cargo.toml` is the single version source for both apps.
+
+### Removed
+
+- The Discover Lights sheet on macOS, Windows, and Linux. Discovery is now automatic and the scan button only starts a background scan.
 
 ### Fixed
 

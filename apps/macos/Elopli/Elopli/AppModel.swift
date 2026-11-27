@@ -59,6 +59,8 @@ struct LightDevice: Identifiable, Equatable {
 	var info: FfiAccessoryInfo?
 	var powerOn: FfiPowerOnSettings?
 	var error: String?
+	let wifiTooltip: String
+	let hardwareTooltip: String
 
 	var id: String { name }
 
@@ -72,6 +74,8 @@ struct LightDevice: Identifiable, Equatable {
 		self.info = device.info
 		self.powerOn = device.powerOn
 		self.error = device.error
+		self.wifiTooltip = device.wifiTooltip
+		self.hardwareTooltip = device.hardwareTooltip
 	}
 }
 
@@ -81,8 +85,7 @@ final class AppModel: ObservableObject {
 	@Published var configPath = ""
 	@Published var isRefreshing = false
 	@Published var isScanning = false
-	@Published var discovered: [FfiDiscoveredDevice] = []
-	@Published var discoveryRows: [FfiDiscoveryRow] = []
+	@Published var isScanWindow = false
 	@Published var errorMessage: String?
 	@Published var launchAtLogin = SMAppService.mainApp.status == .enabled
 	@Published var commandDown = false
@@ -269,11 +272,10 @@ final class AppModel: ObservableObject {
 		liveWarmth = Dictionary(
 			uniqueKeysWithValues: snapshot.liveWarmth.map { ($0.name, $0.value) }
 		)
-		discovered = snapshot.discovered
-		discoveryRows = snapshot.discoveryRows
 		errorMessage = snapshot.error
 		isRefreshing = snapshot.refreshing
 		isScanning = snapshot.scanning
+		isScanWindow = snapshot.scanWindow
 	}
 
 	private func perform(
@@ -459,16 +461,12 @@ final class AppModel: ObservableObject {
 	}
 
 	func scan() async {
-		guard !isScanning else { return }
 		await perform { try $0.scan(timeoutSeconds: 3.0) }
 	}
 
-	func addDiscovered(_ device: FfiDiscoveredDevice) async {
-		await perform { try $0.addDiscovered(device: device) }
-	}
-
-	func updateDiscovered(_ device: FfiDiscoveredDevice) async {
-		await perform { try $0.updateDiscovered(device: device) }
+	func remove(_ device: LightDevice) async {
+		let name = device.name
+		await perform { try $0.removeDevice(name: name) }
 	}
 
 	func setLaunchAtLogin(_ enabled: Bool) {

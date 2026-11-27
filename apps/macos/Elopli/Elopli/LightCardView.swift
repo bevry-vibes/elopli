@@ -128,6 +128,7 @@ struct LightCardView: View {
 				Text(device.subtitle)
 					.font(.caption)
 					.foregroundStyle(.secondary)
+					.help(device.hardwareTooltip)
 			}
 
 			Spacer()
@@ -276,18 +277,24 @@ struct LightCardView: View {
 			}
 			Spacer()
 			Menu {
-				Button("Rename…") { showRename = true }
-				Button("Power On Behaviour…") { showPowerOn = true }
-				Button("Pulse…") { showPulse = true }
-				if model.isGrouped(device) {
-					Button("Pulse Group…") { showPulseGroup = true }
-				}
-				Button("Sweep…") { showSweep = true }
-				if model.isGrouped(device) {
-					Button("Sweep Group…") { showSweepGroup = true }
-				}
-				Button("Identify") {
-					Task { await model.identify(device) }
+				if device.error != nil {
+					Button("Remove") {
+						Task { await model.remove(device) }
+					}
+				} else {
+					Button("Rename…") { showRename = true }
+					Button("Power On Behaviour…") { showPowerOn = true }
+					Button("Pulse…") { showPulse = true }
+					if model.isGrouped(device) {
+						Button("Pulse Group…") { showPulseGroup = true }
+					}
+					Button("Sweep…") { showSweep = true }
+					if model.isGrouped(device) {
+						Button("Sweep Group…") { showSweepGroup = true }
+					}
+					Button("Identify") {
+						Task { await model.identify(device) }
+					}
 				}
 			} label: {
 				Image(systemName: "ellipsis.circle")
@@ -387,14 +394,7 @@ struct LightCardView: View {
 	}
 
 	private var wifiHelp: String {
-		if let error = device.error {
-			return "\(error) · Address \(device.host). Power cycle the light, wait for it to reconnect, then refresh."
-		}
-		guard let wifi = device.info?.wifi else {
-			return "Loading network details · Address \(device.host)"
-		}
-		let frequency = wifi.frequencyMhz < 3000 ? "2.4 GHz" : "5 GHz"
-		return "\(wifi.ssid) · \(frequency) · \(wifi.rssi) dBm (\(wifi.quality)) · Address \(device.host)"
+		device.wifiTooltip
 	}
 
 	private func temperatureComponents(

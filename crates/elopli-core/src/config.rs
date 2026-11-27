@@ -409,6 +409,19 @@ impl Config {
 		Ok(true)
 	}
 
+	/// Remove a registry entry by name. Returns true when it was present.
+	pub fn remove(&mut self, name: &str) -> Result<bool> {
+		let Some(index) = self
+			.devices
+			.iter()
+			.position(|device| same_text(&device.name, name))
+		else {
+			return Ok(false);
+		};
+		self.devices.remove(index);
+		Ok(true)
+	}
+
 	pub fn reorder(&mut self, names: &[String]) -> Result<()> {
 		if names.len() != self.devices.len() {
 			return Err(ElopliError::Config(
@@ -528,6 +541,17 @@ mod tests {
 		assert!(config.rename("desk", "Right").is_err());
 		assert!(!config.rename("Missing", "Desk").unwrap());
 		assert!(config.rename("Desk", " ").is_err());
+	}
+
+	#[test]
+	fn remove_deletes_a_case_insensitive_name() {
+		let mut config = Config::new(temp_path("devices.json"));
+		config.add(Device::new("Left", "192.0.2.10")).unwrap();
+		config.add(Device::new("Right", "192.0.2.11")).unwrap();
+		assert!(config.remove("left").unwrap());
+		assert_eq!(config.devices.len(), 1);
+		assert_eq!(config.devices[0].name, "Right");
+		assert!(!config.remove("Left").unwrap());
 	}
 
 	#[test]

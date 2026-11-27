@@ -2,9 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::time::Instant;
 
 use elopli_core::{PowerOnBehavior, PulseConfig, SweepConfig, parse_duration, warmth_to_mired};
-use elopli_session::{
-	DiscoveryRow, DiscoveryState, LightDevice, LinkGraph, LinkKind, LinkTarget, SessionSnapshot,
-};
+use elopli_session::{LightDevice, LinkGraph, LinkKind, LinkTarget, SessionSnapshot};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
 	BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, ClientToScreen, CreateFontW,
@@ -67,6 +65,7 @@ const CARD_PULSE_GROUP: usize = 3004;
 const CARD_SWEEP: usize = 3005;
 const CARD_SWEEP_GROUP: usize = 3006;
 const CARD_IDENTIFY: usize = 3007;
+const CARD_REMOVE: usize = 3008;
 /// Not exposed by windows-rs 0.62.
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
@@ -159,7 +158,6 @@ enum Hit {
 	SheetClose,
 	SheetPrimary,
 	SheetSecondary,
-	SheetScanAgain,
 	SheetCountDown,
 	SheetCountUp,
 	SheetRadio(u8),
@@ -167,13 +165,11 @@ enum Hit {
 	SheetPeak,
 	SheetBrightness,
 	SheetWarmth,
-	DiscoveryAction(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Sheet {
 	None,
-	Discovery,
 	Rename {
 		name: String,
 		value: String,
@@ -310,8 +306,6 @@ struct SheetRects {
 	edit: Rect,
 	slider: Rect,
 	radios: [(Rect, u8); 2],
-	rows: Vec<(Rect, Rect)>,
-	scan_again: Rect,
 	message: Rect,
 }
 
@@ -480,7 +474,6 @@ impl App {
 	fn sheet_height(&self) -> f32 {
 		match self.sheet {
 			Sheet::None => 0.0,
-			Sheet::Discovery => 520.0,
 			Sheet::Rename { .. } => 300.0,
 			Sheet::PowerOn { .. } => 380.0,
 			Sheet::Pulse { .. } => 520.0,
@@ -639,22 +632,6 @@ impl App {
 				2,
 			),
 		];
-		let row_count = match &self.sheet {
-			Sheet::Discovery => self.snapshot.discovery_rows.len().min(5),
-			_ => 0,
-		};
-		let mut rows = Vec::new();
-		for index in 0..row_count {
-			let row = Rect::new(
-				panel.x + padding,
-				panel.y + 92.0 + index as f32 * 52.0,
-				panel.w - padding * 2.0,
-				46.0,
-			);
-			let action = Rect::new(row.right() - 86.0, row.y + 8.0, 82.0, 30.0);
-			rows.push((row, action));
-		}
-		let scan_again = Rect::new(panel.x + padding, panel.bottom() - 52.0, 104.0, 32.0);
 		let message = Rect::new(
 			panel.x + padding,
 			panel.bottom() - 94.0,
@@ -684,8 +661,6 @@ impl App {
 			edit,
 			slider,
 			radios,
-			rows,
-			scan_again,
 			message,
 		}
 	}
@@ -767,20 +742,6 @@ impl App {
 			return Some(Hit::SheetSecondary);
 		}
 		match &self.sheet {
-			Sheet::Discovery => {
-				if rects.scan_again.contains(x, y) {
-					return Some(Hit::SheetScanAgain);
-				}
-				for (index, (row, action)) in rects.rows.iter().enumerate() {
-					if action.contains(x, y)
-						&& let Some(row) = self.snapshot.discovery_rows.get(index)
-					{
-						return Some(Hit::DiscoveryAction(row.id.clone()));
-					}
-					let _ = row;
-				}
-				None
-			}
 			Sheet::Rename { .. } => None,
 			Sheet::PowerOn { .. } => {
 				for (rect, value) in rects.radios {
@@ -959,10 +920,12 @@ impl App {
 			if hovered {
 				self.renderer.fill_round(*rect, 7.0, self.theme.hover);
 			}
-			let color = if *hit == Hit::Refresh && self.snapshot.refreshing {
-				self.theme.accent
-			} else {
-				self.theme.text_secondary
+			let color = match hit {
+				Hit::Refresh if self.snapshot.refreshing || self.snapshot.scanning => {
+					self.theme.accent
+				}
+				Hit::Scan if self.snapshot.scan_window => self.theme.success,
+				_ => self.theme.text_secondary,
 			};
 			let cx = rect.x + rect.w / 2.0;
 			let cy = rect.y + rect.h / 2.0;
@@ -1389,41 +1352,12 @@ impl App {
 	}
 
 	fn draw_wifi_popover(&mut self, device: &LightDevice, anchor: Rect) {
-		let text = if let Some(error) = &device.error {
-			format!(
-				"{error} · {}. Power cycle the light, wait, then refresh.",
-				device.host
-			)
-		} else if let Some(wifi) = device.info.as_ref().and_then(|info| info.wifi.as_ref()) {
-			let frequency = if wifi.frequency_mhz < 3000 {
-				"2.4 GHz"
-			} else {
-				"5 GHz"
-			};
-			format!(
-				"{} · {} · {} dBm ({}) · {}",
-				wifi.ssid,
-				frequency,
-				wifi.rssi,
-				wifi.quality(),
-				device.host
-			)
-		} else {
-			format!("Loading network details · {}", device.host)
-		};
+		let text = device.wifi_tooltip();
 		self.draw_tooltip(anchor, &text);
 	}
 
 	fn draw_model_popover(&mut self, device: &LightDevice, anchor: Rect) {
-		let serial = device
-			.info
-			.as_ref()
-			.map(|info| info.serial_number.as_str().trim())
-			.filter(|serial| !serial.is_empty());
-		let text = match serial {
-			Some(serial) => format!("Serial number: {serial}"),
-			None => "Serial number unavailable".to_string(),
-		};
+		let text = device.hardware_tooltip();
 		self.draw_tooltip(anchor, &text);
 	}
 
@@ -1682,7 +1616,6 @@ impl App {
 			.stroke_round(rects.panel, 14.0, self.theme.card_border, 1.0);
 		let title = match &self.sheet {
 			Sheet::None => "",
-			Sheet::Discovery => "Discover Lights",
 			Sheet::Rename { .. } => "Rename Light",
 			Sheet::PowerOn { .. } => "Power On Behaviour",
 			Sheet::Pulse { names, .. } if names.len() > 1 => "Pulse Group",
@@ -1701,7 +1634,6 @@ impl App {
 		let sheet = self.sheet.clone();
 		match &sheet {
 			Sheet::None => {}
-			Sheet::Discovery => self.draw_discovery(&rects),
 			Sheet::Rename { name, .. } => {
 				self.renderer.text(
 					"This changes the name stored on the light.",
@@ -2074,113 +2006,9 @@ impl App {
 			Hit::SheetPrimary => Some(rects.primary),
 			Hit::SheetSecondary => Some(rects.secondary),
 			Hit::SheetClose => Some(rects.close),
-			Hit::SheetScanAgain => Some(rects.scan_again),
 			Hit::SheetCountDown => Some(rects.count_down),
 			Hit::SheetCountUp => Some(rects.count_up),
-			Hit::DiscoveryAction(id) => {
-				let index = self
-					.snapshot
-					.discovery_rows
-					.iter()
-					.position(|row| &row.id == id)?;
-				rects.rows.get(index).map(|(_, action)| *action)
-			}
 			_ => None,
-		}
-	}
-
-	fn draw_discovery(&mut self, rects: &SheetRects) {
-		if self.snapshot.scanning {
-			self.renderer.text(
-				"Scanning the local network…",
-				rects.description,
-				11.0,
-				400,
-				TextAlign::Left,
-				self.theme.text_secondary,
-			);
-		} else if self.snapshot.discovery_rows.is_empty() {
-			self.renderer.text_ex(
-				"No lights found. Make sure the lights are on the same network.",
-				rects.description,
-				11.0,
-				400,
-				TextAlign::Left,
-				false,
-				true,
-				self.theme.text_secondary,
-			);
-		}
-		for (index, (row, action)) in rects.rows.iter().enumerate() {
-			let Some(discovery) = self.snapshot.discovery_rows.get(index).cloned() else {
-				break;
-			};
-			self.renderer.fill_round(*row, 8.0, self.theme.button_bg);
-			self.renderer.text(
-				&discovery.name,
-				Rect::new(row.x + 10.0, row.y + 6.0, row.w - 110.0, 18.0),
-				11.0,
-				600,
-				TextAlign::Left,
-				self.theme.text,
-			);
-			self.renderer.text(
-				&discovery.detail,
-				Rect::new(row.x + 10.0, row.y + 24.0, row.w - 110.0, 16.0),
-				9.5,
-				400,
-				TextAlign::Left,
-				self.theme.text_secondary,
-			);
-			self.draw_discovery_action(&discovery, *action);
-		}
-		let scanning = self.snapshot.scanning;
-		self.draw_button(rects.scan_again, "Scan Again", false, !scanning);
-		self.draw_button(rects.primary, "Done", true, true);
-	}
-
-	fn draw_discovery_action(&mut self, row: &DiscoveryRow, action: Rect) {
-		match row.state {
-			DiscoveryState::Added => {
-				if row.needs_update {
-					self.draw_button(action, "Update", true, true);
-				} else {
-					self.renderer.text_ex(
-						"Added",
-						action,
-						10.0,
-						400,
-						TextAlign::Center,
-						true,
-						false,
-						self.theme.success,
-					);
-				}
-			}
-			DiscoveryState::Missing => {
-				self.renderer.text_ex(
-					"Missing",
-					action,
-					10.0,
-					400,
-					TextAlign::Center,
-					true,
-					false,
-					self.theme.danger,
-				);
-			}
-			DiscoveryState::New => {
-				let enabled = row
-					.discovered
-					.as_ref()
-					.is_some_and(|device| device.address.is_some());
-				self.draw_button(
-					action,
-					if enabled { "Add" } else { "No IPv4" },
-					true,
-					enabled,
-				);
-			}
 		}
 	}
 
@@ -2244,9 +2072,6 @@ impl App {
 			Hit::SheetPrimary => self.sheet_primary(),
 			Hit::SheetSecondary => {
 				self.cancel_sheet_animation();
-			}
-			Hit::SheetScanAgain => {
-				self.worker.send(Command::Scan);
 			}
 			Hit::SheetCountDown => {
 				if let Sheet::Pulse { count, .. } | Sheet::Sweep { count, .. } = &mut self.sheet {
@@ -2429,7 +2254,6 @@ impl App {
 				}
 				self.invalidate();
 			}
-			Sheet::Discovery => self.close_sheet(),
 			Sheet::None => {}
 		}
 	}
@@ -2444,51 +2268,36 @@ impl App {
 		self.invalidate();
 	}
 
-	fn discovery_action(&mut self, id: &str) {
-		let Some(row) = self
-			.snapshot
-			.discovery_rows
-			.iter()
-			.find(|row| row.id == id)
-			.cloned()
-		else {
-			return;
-		};
-		let Some(device) = row.discovered.clone() else {
-			return;
-		};
-		match row.state {
-			DiscoveryState::New => {
-				self.worker.send(Command::AddDiscovered(device));
-			}
-			DiscoveryState::Added if row.needs_update => {
-				self.worker.send(Command::UpdateDiscovered(device));
-			}
-			DiscoveryState::Added | DiscoveryState::Missing => {}
-		}
-	}
-
 	fn open_card_menu(&mut self, name: &str, mut point: POINT) {
 		unsafe {
 			let _ = ClientToScreen(self.window, &mut point);
 		}
 		let graph = self.graph();
 		let grouped = graph.is_grouped(name);
+		let missing = self
+			.snapshot
+			.devices
+			.iter()
+			.any(|device| device.name == name && device.error.is_some());
 		let Some(menu) = (unsafe { CreatePopupMenu() }).ok() else {
 			return;
 		};
-		let items = [
-			(CARD_RENAME, "Rename…"),
-			(CARD_POWER_ON, "Power On Behaviour…"),
-			(CARD_PULSE, "Pulse…"),
-			(CARD_PULSE_GROUP, "Pulse Group…"),
-			(CARD_SWEEP, "Sweep…"),
-			(CARD_SWEEP_GROUP, "Sweep Group…"),
-			(CARD_IDENTIFY, "Identify"),
-		];
+		let items = if missing {
+			vec![(CARD_REMOVE, "Remove")]
+		} else {
+			vec![
+				(CARD_RENAME, "Rename…"),
+				(CARD_POWER_ON, "Power On Behaviour…"),
+				(CARD_PULSE, "Pulse…"),
+				(CARD_PULSE_GROUP, "Pulse Group…"),
+				(CARD_SWEEP, "Sweep…"),
+				(CARD_SWEEP_GROUP, "Sweep Group…"),
+				(CARD_IDENTIFY, "Identify"),
+			]
+		};
 		unsafe {
 			for (index, (id, label)) in items.iter().enumerate() {
-				if (index == 3 || index == 5) && !grouped {
+				if !missing && (index == 3 || index == 5) && !grouped {
 					continue;
 				}
 				let label = wide(label);
@@ -2579,6 +2388,9 @@ impl App {
 			CARD_IDENTIFY => {
 				self.worker.send(Command::Identify(name.to_string()));
 			}
+			CARD_REMOVE => {
+				self.worker.send(Command::RemoveDevice(name.to_string()));
+			}
 			_ => {}
 		}
 	}
@@ -2642,12 +2454,12 @@ impl App {
 			let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
 			let refresh = wide("Refresh");
 			let _ = AppendMenuW(menu, MF_STRING, MENU_REFRESH, PCWSTR(refresh.as_ptr()));
+			let discover = wide("Scan for New Lights");
+			let _ = AppendMenuW(menu, MF_STRING, MENU_DISCOVER, PCWSTR(discover.as_ptr()));
 			let all_on = wide("All On");
 			let _ = AppendMenuW(menu, MF_STRING, MENU_ALL_ON, PCWSTR(all_on.as_ptr()));
 			let all_off = wide("All Off");
 			let _ = AppendMenuW(menu, MF_STRING, MENU_ALL_OFF, PCWSTR(all_off.as_ptr()));
-			let discover = wide("Discover Lights…");
-			let _ = AppendMenuW(menu, MF_STRING, MENU_DISCOVER, PCWSTR(discover.as_ptr()));
 			let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
 			let autostart = wide("Launch at Login");
 			let flags =
@@ -2677,7 +2489,6 @@ impl App {
 				MENU_ALL_ON => self.worker.send(Command::SetAllOn(true)),
 				MENU_ALL_OFF => self.worker.send(Command::SetAllOn(false)),
 				MENU_DISCOVER => {
-					self.open_sheet(Sheet::Discovery);
 					self.worker.send(Command::Scan);
 				}
 				MENU_AUTOSTART => {
@@ -2845,14 +2656,12 @@ impl App {
 					| Hit::SheetPrimary
 					| Hit::SheetSecondary
 					| Hit::SheetClose
-					| Hit::SheetScanAgain
 					| Hit::SheetCountDown
 					| Hit::SheetCountUp
 					| Hit::SheetLow
 					| Hit::SheetPeak
 					| Hit::SheetBrightness
 					| Hit::SheetWarmth
-					| Hit::DiscoveryAction(_)
 			)
 		));
 		let drag = self.drag.take();
@@ -3101,7 +2910,6 @@ impl App {
 		match hit {
 			Hit::Refresh => self.worker.send(Command::Refresh),
 			Hit::Scan => {
-				self.open_sheet(Sheet::Discovery);
 				self.worker.send(Command::Scan);
 			}
 			Hit::AllOn => self.worker.send(Command::SetAllOn(true)),
@@ -3141,7 +2949,6 @@ impl App {
 			Hit::SheetClose
 			| Hit::SheetPrimary
 			| Hit::SheetSecondary
-			| Hit::SheetScanAgain
 			| Hit::SheetCountDown
 			| Hit::SheetCountUp
 			| Hit::SheetRadio(_)
@@ -3149,7 +2956,6 @@ impl App {
 			| Hit::SheetPeak
 			| Hit::SheetBrightness
 			| Hit::SheetWarmth => self.sheet_action(hit),
-			Hit::DiscoveryAction(id) => self.discovery_action(&id),
 			Hit::Card(_) | Hit::Brightness(_) | Hit::Warmth(_) | Hit::Model(_) | Hit::Wifi(_) => {}
 		}
 	}

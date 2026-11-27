@@ -1,7 +1,7 @@
 //! Platform-free session state shared by the native Elopli apps.
 //!
 //! The session owns the device registry, the link graph, live slider values,
-//! refresh revisions, discovery rows, and animation state. It performs network
+//! refresh revisions, automatic discovery, and animation state. It performs network
 //! calls through `elopli-core` and leaves threading and presentation to the UI.
 //!
 //! A UI should keep a `Session` on one worker thread, publish
@@ -15,8 +15,8 @@ pub mod slider;
 
 pub use link::{LinkGraph, LinkGroup, LinkKind, LinkTarget};
 pub use session::{
-	DeviceTarget, DiscoveryRow, DiscoveryState, Fetched, RefreshPlan, Session, SessionSnapshot,
-	cancel_target, run_pulse, run_sweep,
+	DeviceTarget, Fetched, RefreshPlan, Session, SessionSnapshot, cancel_target, run_pulse,
+	run_sweep,
 };
 pub use slider::{SLIDER_WRITE_INTERVAL, SliderKey, SliderQueue};
 
@@ -30,6 +30,11 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(3);
 pub const DEFAULT_RETRIES: u32 = 2;
 /// How often the apps refresh device state while the panel is open.
 pub const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
+/// Quiet period between scans. A browse spends up to 3 seconds listening, so
+/// this keeps start-to-start scans close to the normal refresh interval.
+pub const SCAN_COOLDOWN: Duration = Duration::from_secs(2);
+/// How long a manual scan keeps repeating.
+pub const SCAN_WINDOW_DURATION: Duration = Duration::from_secs(120);
 /// How long live slider values stay visible after the last drag event.
 pub const LIVE_CLEAR_DELAY: Duration = Duration::from_millis(250);
 
@@ -111,5 +116,54 @@ impl LightDevice {
 			.map(|info| info.product_name.trim())
 			.filter(|name| !name.is_empty());
 		product.map_or_else(|| self.host.clone(), str::to_string)
+	}
+
+	/// The WiFi tooltip: SSID, band, signal, then the saved IP address.
+	pub fn wifi_tooltip(&self) -> String {
+		if let Some(error) = &self.error {
+			return format!(
+				"{error} · {} · power-cycle the light, wait for it to reconnect, then refresh.",
+				self.host
+			);
+		}
+		let Some(wifi) = self.info.as_ref().and_then(|info| info.wifi.as_ref()) else {
+			return format!("WiFi details unavailable · {}", self.host);
+		};
+		let frequency = match wifi.frequency_mhz {
+			0 => "unknown".to_string(),
+			mhz if mhz < 3000 => "2.4 GHz".to_string(),
+			mhz if mhz < 5925 => "5 GHz".to_string(),
+			_ => "6 GHz".to_string(),
+		};
+		format!(
+			"{} · {} · {} dBm ({}) · {}",
+			wifi.ssid,
+			frequency,
+			wifi.rssi,
+			wifi.quality(),
+			self.host
+		)
+	}
+
+	/// The hardware tooltip: firmware, then the serial number. The serial is
+	/// shown only on demand and is never persisted or logged.
+	pub fn hardware_tooltip(&self) -> String {
+		let Some(info) = &self.info else {
+			return "Hardware details unavailable".to_string();
+		};
+		let mut parts = Vec::new();
+		let firmware = info.firmware();
+		if !firmware.trim().is_empty() {
+			parts.push(firmware);
+		}
+		let serial = info.serial_number.as_str().trim();
+		if !serial.is_empty() {
+			parts.push(serial.to_string());
+		}
+		if parts.is_empty() {
+			"Hardware details unavailable".to_string()
+		} else {
+			parts.join(" · ")
+		}
 	}
 }

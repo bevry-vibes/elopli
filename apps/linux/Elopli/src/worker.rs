@@ -49,8 +49,7 @@ pub enum Command {
 	},
 	CancelAnimations(Vec<String>),
 	Scan,
-	AddDiscovered(DiscoveredDevice),
-	UpdateDiscovered(DiscoveredDevice),
+	RemoveDevice(String),
 	Move {
 		name: String,
 		onto: String,
@@ -144,11 +143,10 @@ fn fallback_snapshot() -> SessionSnapshot {
 		pulsing: HashSet::new(),
 		live_brightness: HashMap::new(),
 		live_warmth: HashMap::new(),
-		discovered: Vec::new(),
-		discovery_rows: Vec::new(),
 		error: Some("the session snapshot could not be read".into()),
 		refreshing: false,
 		scanning: false,
+		scan_window: false,
 	}
 }
 
@@ -194,8 +192,11 @@ fn run(
 				dirty = true;
 			}
 			Ok(Message::ScanDone(result)) => {
-				session.finish_scan(&result);
+				let changed = session.finish_scan(&result);
 				dirty = true;
+				if changed {
+					spawn_refresh(&mut session, &sender);
+				}
 			}
 			Ok(Message::RefreshDone { revisions, fetched }) => {
 				session.finish_refresh(&revisions, fetched);
@@ -214,6 +215,12 @@ fn run(
 			dirty = true;
 		}
 		if wrote_slider {
+			dirty = true;
+		}
+		if session.expire_scan_window(Instant::now()) {
+			dirty = true;
+		}
+		if session.scan_due(Instant::now()) && spawn_scan(&mut session, &sender) {
 			dirty = true;
 		}
 		if dirty {
@@ -290,25 +297,17 @@ fn handle(
 		}
 		Command::CancelAnimations(names) => session.cancel_animations(&names),
 		Command::Scan => {
-			if session.begin_scan() {
-				let sender = sender.clone();
-				thread::spawn(move || {
-					let result = discover(SCAN_TIMEOUT);
-					let _ = sender.send(Message::ScanDone(result));
-				});
+			if session.scan_window_active(Instant::now()) {
+				session.stop_scan_window();
+			} else {
+				session.start_scan_window();
+				spawn_scan(session, sender);
 			}
 		}
-		Command::AddDiscovered(device) => {
-			if let Err(error) = session.add_discovered(&device) {
+		Command::RemoveDevice(name) => {
+			if let Err(error) = session.remove_device(&name) {
 				session.set_error(error.to_string());
 			}
-			spawn_refresh(session, sender);
-		}
-		Command::UpdateDiscovered(device) => {
-			if let Err(error) = session.update_discovered(&device) {
-				session.set_error(error.to_string());
-			}
-			spawn_refresh(session, sender);
 		}
 		Command::Move { name, onto } => {
 			let _ = session.move_device(&name, &onto);
@@ -324,6 +323,18 @@ fn handle(
 			}
 		}
 	}
+}
+
+fn spawn_scan(session: &mut Session, sender: &Sender<Message>) -> bool {
+	if !session.begin_scan() {
+		return false;
+	}
+	let sender = sender.clone();
+	thread::spawn(move || {
+		let result = discover(SCAN_TIMEOUT);
+		let _ = sender.send(Message::ScanDone(result));
+	});
+	true
 }
 
 fn spawn_refresh(session: &mut Session, sender: &Sender<Message>) {

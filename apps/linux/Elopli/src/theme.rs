@@ -72,6 +72,14 @@ menubutton.elopli-menu > button:not(:hover):not(:active):not(:checked) {
     color: #ff5c5c;
 }
 
+.elopli-refreshing {
+    color: @theme_selected_bg_color;
+}
+
+.elopli-scanning {
+    color: #33d17a;
+}
+
 .elopli-card {
     background-color: alpha(@theme_fg_color, 0.045);
     border: 1px solid alpha(@theme_fg_color, 0.10);
@@ -121,16 +129,6 @@ menubutton.elopli-menu > button:not(:hover):not(:active):not(:checked) {
 .elopli-sheet-message {
     font-size: 12px;
     opacity: 0.75;
-}
-
-.elopli-discovery-detail {
-    font-size: 11px;
-    opacity: 0.62;
-}
-
-.elopli-missing {
-    color: #ff5c5c;
-    font-weight: 700;
 }
 "#;
 

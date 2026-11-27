@@ -88,8 +88,6 @@ The Linux app is a native GTK4 tray panel with the same cards, linked borders, a
   <img src="docs/screenshots/linux-sweep.png" width="400" alt="Linux sweep sheet with a count of 1, 1.0s duration, and brightness set to N/A">
 </p>
 
-See [docs/linux.md](docs/linux.md#screenshots) for the discovery sheet.
-
 ## Features
 
 - Power on and off.
@@ -98,8 +96,10 @@ See [docs/linux.md](docs/linux.md#screenshots) for the discovery sheet.
   The temperature slider runs warm on the left to cool/blue on the right, matching the sweep direction.
 - Rename the light.
 - Power-on behaviour: restore the last setting, or restore defaults.
-- WiFi icon with SSID, frequency, RSSI, quality, and address on hover.
-- mDNS discovery with Added, Missing, and address Update states.
+- WiFi icon with SSID, frequency, RSSI, quality, and IP address on hover.
+- Hardware tooltip with firmware and serial number.
+- Automatic mDNS discovery: new lights are added at the bottom of the list, known lights adopt a changed address, and an offline light offers Remove.
+- Native macOS menu-bar icon with a **Monochrome Icon** option.
 - Native Apple Shortcuts actions with a multi-select light picker and per-action icons.
 - Native Windows tray app with a dark and light theme, single instance, and Launch at Login.
 - Native Linux GTK4 tray panel with a dark and light theme, single instance, and XDG autostart.
@@ -247,7 +247,7 @@ pwsh -NoProfile -File scripts\build-windows.ps1
 ```
 
 The app adds a lightbulb to the notification area.
-Left-click it to open the panel, and right-click it for Refresh, All On, All Off, Discover Lights, Launch at Login, Reveal Config, and Quit.
+Left-click it to open the panel, and right-click it for Refresh, Scan for New Lights, All On, All Off, Launch at Login, Reveal Config, and Quit.
 Hold Ctrl and click a card, toggle, or slider to link lights; pending selections use yellow and committed links use magenta.
 Drag a card onto another card to swap their positions.
 Press Esc to close a sheet or hide the panel.
