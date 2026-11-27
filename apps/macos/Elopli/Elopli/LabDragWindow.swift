@@ -88,12 +88,12 @@ private struct LabAnimatedDragView: View {
 	@State private var lifted = false
 
 	private var lean: Double {
-		min(0.45, max(-0.45, motion.drive.dx * 0.00175))
+		min(2.25, max(-2.25, motion.drive.dx * 0.00875))
 	}
 
 	private var stretch: Double {
 		let speed = abs(motion.drive.dx) + abs(motion.drive.dy) * 0.4
-		return 1 + min(0.004, speed * 0.000075)
+		return 1 + min(0.02, speed * 0.000375)
 	}
 
 	var body: some View {
