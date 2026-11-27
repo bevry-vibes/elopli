@@ -527,7 +527,7 @@ enum GlassLabHighlight: String, CaseIterable, Identifiable {
 	}
 }
 
-struct GlassLabAppearance {
+struct GlassLabAppearance: Equatable {
 	/// Whether this component is present in its state. Unchecking it hides the
 	/// panel's controls and makes the renderer fall back to the next relevant
 	/// state instead of drawing the component here.
@@ -588,6 +588,26 @@ struct GlassLabAppearance {
 		default:
 			return tint.color
 		}
+	}
+
+	/// Visual equality, ignoring the `applicable` flag and the UI-only preset
+	/// markers, so a panel can be compared with its fallback.
+	func matches(_ other: GlassLabAppearance) -> Bool {
+		var mine = self
+		var theirs = other
+		mine.applicable = true
+		theirs.applicable = true
+		mine.borderPreset = .custom
+		theirs.borderPreset = .custom
+		mine.shadowPreset = .custom
+		theirs.shadowPreset = .custom
+		mine.glowPreset = .custom
+		theirs.glowPreset = .custom
+		mine.highlightPreset = .custom
+		theirs.highlightPreset = .custom
+		mine.sheenPreset = .custom
+		theirs.sheenPreset = .custom
+		return mine == theirs
 	}
 }
 

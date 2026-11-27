@@ -100,6 +100,13 @@ struct GlassLabView: View {
 			.buttonStyle(.borderless)
 			.help("Save styles JSON (with a backup of the previous file)")
 			Button {
+				settings.markRedundantPanelsNotApplicable()
+			} label: {
+				Image(systemName: "wand.and.stars")
+			}
+			.buttonStyle(.borderless)
+			.help("Mark panels that match their fallback state as not applicable")
+			Button {
 				settings.reset()
 			} label: {
 				Image(systemName: "arrow.clockwise")

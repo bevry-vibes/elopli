@@ -117,4 +117,70 @@ final class GlassLabSettings: ObservableObject {
 		trackFillOpacity = fresh.trackFillOpacity
 		backdrop = fresh.backdrop
 	}
+
+	init() {
+		// Hover defaults to the plain styles (the product makes no change on a
+		// plain hover), so every hover panel is redundant until the user marks
+		// it applicable and edits it.
+		hoverEffect = GlassLabStateEffect(
+			overlay: overlayAppearance,
+			toggle: toggleAppearance,
+			disabledCard: disabledCardAppearance,
+			enabledCard: enabledCardAppearance,
+			track: trackAppearance,
+			thumb: thumbAppearance,
+			thumbOn: thumbOnAppearance
+		)
+		markRedundantPanelsNotApplicable()
+	}
+
+	/// A panel only needs to be applicable when it differs from the state it
+	/// would otherwise fall back to, so redundant panels are marked absent.
+	/// `hover → commandHover → commandClick → grouped` are the increasing
+	/// relevance states over the plain base.
+	func markRedundantPanelsNotApplicable() {
+		for component in LabComponent.allCases {
+			let base = baseAppearance(for: component)
+			// Hover is preview-only and falls back to the base.
+			var hoverFallback = base
+			dedupe(&hoverEffect, component: component, fallback: &hoverFallback)
+			// The interaction chain falls back to the base (⌘-hover), then the
+			// previous interaction state (⌘-click), then the grouped state.
+			var fallback = base
+			dedupe(&commandHoverEffect, component: component, fallback: &fallback)
+			dedupe(&commandClickEffect, component: component, fallback: &fallback)
+			if component.isCard {
+				dedupe(&cardGroupedEffect, component: component, fallback: &fallback)
+			} else {
+				dedupe(&fieldGroupedEffect, component: component, fallback: &fallback)
+			}
+		}
+	}
+
+	private func baseAppearance(for component: LabComponent) -> GlassLabAppearance {
+		switch component {
+		case .overlay: return overlayAppearance
+		case .toggle: return toggleAppearance
+		case .enabledCard: return enabledCardAppearance
+		case .disabledCard: return disabledCardAppearance
+		case .track: return trackAppearance
+		case .thumb: return thumbAppearance
+		case .thumbOn: return thumbOnAppearance
+		}
+	}
+
+	private func dedupe(
+		_ effect: inout GlassLabStateEffect,
+		component: LabComponent,
+		fallback: inout GlassLabAppearance
+	) {
+		var appearance = effect.appearance(for: component)
+		if appearance.matches(fallback) {
+			appearance.applicable = false
+		} else {
+			appearance.applicable = true
+			fallback = appearance
+		}
+		effect.set(component, to: appearance)
+	}
 }

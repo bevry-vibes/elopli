@@ -86,6 +86,12 @@ struct PreviewLightCard: View {
 				return (candidate, .yellow.opacity(0.85))
 			}
 		}
+		// Plain hover styles apply only when the panel is applicable; by default
+		// the hover panels match the plain base and are marked not applicable.
+		if model.hoveredLink == target {
+			let candidate = settings.hoverEffect.appearance(for: component)
+			if candidate.applicable { return (candidate, lightColor) }
+		}
 		return nil
 	}
 
