@@ -1,4 +1,4 @@
-# 2020 June 3
+# 2026 December 3
 # https://github.com/bevry/base
 
 # System Files
@@ -30,31 +30,32 @@
 
 # Build Caches
 build/
-dist/
 bower_components/
 node_modules/
 .next/
 
-# Rust
-target/
+# Agent State
+.crush/
+.zcode/
+.codewhale/
+.kilo/
 
-# macOS app build artifacts
-apps/macos/Elopli/build/
-apps/macos/Elopli/Elopli.xcodeproj/
-apps/macos/Elopli/Generated/
+# -------------------------------------
+# CDN Inclusions, Git Exclusions
 
-# Windows app build and packaging artifacts
-apps/windows/Elopli/dist/
-*.exe
-*.pdb
-*.msi
-*.msix
-*.appx
-*.zip
-
-# Signing material
-*.pfx
-certificate.pfx
+# Build Outputs
+**/out.*
+**/*.out.*
+**/out/
+**/output/
+*compiled*
+edition*/
+coffeejs/
+coffee/
+es5/
+es2015/
+esnext/
+docs/
 
 # =====================================
 # CUSTOM
