@@ -165,7 +165,7 @@ Unchanged: Rust core/session, CLI, Windows/Linux apps, production card and slide
 
 - Removed the Base drag and Pickup drag dropdowns. The placeholder is static, and the lifted card uses a fixed builtin spring (`response 0.45`, `dampingFraction 0.35`) with a slight -2 degree tilt, starting at the card's original position and following the pointer within one second.
 - Added a subtle velocity-driven wobble using builtin springs: pointer speed feeds a small lean (max 0.45 degrees) and stretch (max 0.4%) on the lifted card. There is no builtin jello/velocity distortion, so this is a deliberately restrained approximation.
-- Added `robot.md`, referenced from `AGENTS.md`, recording the OpenCode desktop permission model, PATH setup, window discovery, `cliclick` drag commands, screen capture, recording frame extraction, and persisted-frame repair.
+- Added `robot.md` (later folded into `automate.md`), referenced from `AGENTS.md`, recording the OpenCode desktop permission model, PATH setup, window discovery, `cliclick` drag commands, screen capture, recording frame extraction, and persisted-frame repair.
 
 ## Ordered moves, put-down and drag robustness
 
