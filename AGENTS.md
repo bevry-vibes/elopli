@@ -12,6 +12,7 @@ this process is documented in the upstream repo's [local tweaks pattern](https:/
 - https://github.com/bevry-vibes/skills/blob/main/plans.md — **applies**. Plan files live in `.plans/` with a prompt companion.
 - https://github.com/bevry-vibes/skills/blob/main/design.md — **applies**. Evergreen decisions live in `DESIGN.md`; dated history lives in `.plans/`.
 - https://github.com/bevry-vibes/skills/blob/main/build.md — **applies**. The macOS app is a menu-bar app with no Dock icon.
+- [automate.md](./automate.md) — **applies**, with this project's tweaks (development harness grant; shipped automation uses a task-specific app).
 - https://github.com/bevry-vibes/skills/blob/main/python.md — **does not apply**. The Python reference CLI is retired.
 - https://github.com/bevry-vibes/skills/blob/main/zig.md — **does not apply**. The project uses Rust, Swift, and future native UIs.
 - https://github.com/bevry-vibes/skills/blob/main/emdash.md — **does not apply**. The project has no CMS.

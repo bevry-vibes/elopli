@@ -1,6 +1,6 @@
 # macOS automation from the harness
 
-This project's harness is **OpenCode desktop**. Grant Accessibility / Apple-event permission to OpenCode desktop itself, not to a terminal or shell app — that avoids having to authorise every terminal app. The same permission covers `osascript` (System Events) and `cliclick` launched from the shell.
+This project's development harness is **OpenCode desktop**. For development-time automation, grant Accessibility / Apple-event permission to OpenCode desktop, never to Terminal or Ghostty. For shipped automation, build a task-specific helper app per [automate.md](./automate.md) and grant only that app. The harness grant covers `osascript` (System Events) and `cliclick` launched from the shell.
 
 Before any automation that moves the pointer, types, captures the screen, or relaunches an app, give a three-beat notice: one beep, one second, another beep, one second, a third beep, then start. When it finishes, play two beeps — the normal beep followed by the success beep.
 
