@@ -1,6 +1,5 @@
-# Build the Windows app and CLI, then create the portable ZIP, checksums,
-# and a Scoop manifest. Sign the executables first when a certificate is
-# supplied and signtool.exe is available.
+# Build the Windows app and CLI, then create the portable ZIP, checksums, and a Scoop manifest.
+# Sign the executables first when a certificate is supplied and signtool.exe is available.
 [CmdletBinding()]
 param(
 	[ValidateSet("Debug", "Release")]
