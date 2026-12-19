@@ -28,7 +28,7 @@ clap = { version = "4", features = ["derive"] }
 rayon = "1"
 dirs = "7"
 mdns-sd = { version = "0.22", default-features = false }
-uniffi = "0.32"
+uniffi = "0.33"
 
 [profile.release]
 lto = true
