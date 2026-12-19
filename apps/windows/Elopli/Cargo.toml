@@ -23,7 +23,7 @@ required-features = ["windows"]
 [target.'cfg(windows)'.dependencies]
 elopli-core = { version = "0.1.0", path = "../../../crates/elopli-core" }
 elopli-session = { version = "0.1.0", path = "../../../crates/elopli-session" }
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
 	"Win32_Foundation",
 	"Win32_Graphics_Dwm",
 	"Win32_Graphics_Gdi",
