@@ -7,7 +7,7 @@ Local application of the bevry-vibes skills [automate.md](https://github.com/bev
 - Development-time automation may use the OpenCode desktop harness grant. That is a development exception. Never grant Terminal or Ghostty.
 - For shipped automation, build a task-specific helper app per the remote guide and grant only that app.
 - The audible cue rule and the general window, capture, drag, activation, and pixel rules are in the upstream guide.
-- The old terminal `osascript` frontmost and window checks were pruned. They needed an Automation grant. Use the helper's Accessibility and `NSWorkspace` APIs for shipped automation.
+- The old terminal `osascript` frontmost and window checks were pruned. They needed an Automation grant. Use the helper's AX and `NSWorkspace` APIs for shipped automation.
 - The old fixed drag coordinates were tied to one display layout and were pruned. Use the live window bounds and the upstream drag recipe.
 
 ## project-specific workflow
