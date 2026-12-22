@@ -63,6 +63,27 @@ docs/
 .now
 dist/
 
+# Rust
+target/
+
+# macOS app build artifacts
+apps/macos/Elopli/build/
+apps/macos/Elopli/Elopli.xcodeproj/
+apps/macos/Elopli/Generated/
+
+# Windows app build and packaging artifacts
+apps/windows/Elopli/dist/
+*.exe
+*.pdb
+*.msi
+*.msix
+*.appx
+*.zip
+
+# Signing material
+*.pfx
+certificate.pfx
+
 # Documentation is tracked in this project
 !docs/
 !docs/**
