@@ -67,7 +67,6 @@ dist/
 target/
 
 # macOS app build artifacts
-apps/macos/Elopli/build/
 apps/macos/Elopli/Elopli.xcodeproj/
 apps/macos/Elopli/Generated/
 
